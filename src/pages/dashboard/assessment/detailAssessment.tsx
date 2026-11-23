@@ -48,6 +48,21 @@ import {
 	programOrdinals,
 } from '../../../utils/programSize';
 
+/**
+ * La jerarquía de la matrícula se toma de `course_student.type_trip`
+ * (1=PIC, 2=SIC, 3=SFI, 4=SFE, 5=PI), no de `student.user.rank`, que puede
+ * quedar desactualizado (ej. matrícula con `type_trip=5` → PI pero usuario
+ * con `rank=PIC`). Es el mismo mapeo que usa el PDF de evaluación.
+ */
+const JERARQUIA_LABELS = ['', 'PIC', 'SIC', 'SFI', 'SFE', 'PI'];
+const typeTripLabel = (typeTrip?: number | null) =>
+	typeTrip != null &&
+	Number.isInteger(typeTrip) &&
+	typeTrip >= 1 &&
+	typeTrip <= JERARQUIA_LABELS.length - 1
+		? JERARQUIA_LABELS[typeTrip]
+		: 'N/A';
+
 type DaySignatures = {
 	student?: string;
 	instructor?: string;
@@ -499,8 +514,10 @@ const DetailAssessment = () => {
 										onPointerEnterCapture={undefined}
 										onPointerLeaveCapture={undefined}
 									>
-										{assessment.courseStudentAssessmentSelected
-											?.student?.user?.rank || 'N/A'}
+										{typeTripLabel(
+											assessment.courseStudentAssessmentSelected
+												?.course_student?.type_trip,
+										)}
 									</Typography>
 								</div>
 								<div className="flex flex-col gap-1">

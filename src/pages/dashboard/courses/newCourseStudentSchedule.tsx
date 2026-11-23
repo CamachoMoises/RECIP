@@ -90,6 +90,17 @@ const NewCourseStudentSchedule = () => {
 	const typeTripRef = useRef<number>(
 		course.courseStudent?.type_trip || 1,
 	);
+	// Radios controlados: `defaultChecked` no se re-aplica cuando llega la
+	// matrícula de forma asíncrona y dejaba marcado PIC (valor por defecto).
+	const [typeTrip, setTypeTrip] = useState<number>(
+		course.courseStudent?.type_trip || 1,
+	);
+	const [license, setLicense] = useState<number>(
+		course.courseStudent?.license || 1,
+	);
+	const [regulation, setRegulation] = useState<number>(
+		course.courseStudent?.regulation || 1,
+	);
 	const licenseRef = useRef<number>(
 		course.courseStudent?.license || 1,
 	);
@@ -279,12 +290,15 @@ const NewCourseStudentSchedule = () => {
 		switch (type) {
 			case 'type_trip':
 				typeTripRef.current = id;
+				setTypeTrip(id);
 				break;
 			case 'license':
 				licenseRef.current = id;
+				setLicense(id);
 				break;
 			case 'regulation':
 				regulationRef.current = id;
+				setRegulation(id);
 				break;
 			default:
 				console.log('type error in radio Button');
@@ -342,8 +356,11 @@ const NewCourseStudentSchedule = () => {
 			setStudentFunc(course.courseStudent.student.id);
 		}
 		if (course.courseStudent) {
-			typeTripRef.current = course.courseStudent.type_trip;
+			setTypeTrip(course.courseStudent.type_trip || 1);
+			typeTripRef.current = course.courseStudent.type_trip || 1;
+			setLicense(course.courseStudent.license || 1);
 			licenseRef.current = course.courseStudent.license;
+			setRegulation(course.courseStudent.regulation || 1);
 			regulationRef.current = course.courseStudent.regulation;
 			instructorCodeRef.current =
 				course.courseStudent.instructor_code || '';
@@ -670,9 +687,7 @@ const NewCourseStudentSchedule = () => {
 									<div className="flex flex-col gap-2">
 										<Radio
 											name="type_trip"
-											defaultChecked={
-												course.courseStudent?.type_trip === 1
-											}
+											checked={typeTrip === 1}
 											label="PIC"
 											color="red"
 											disabled={
@@ -689,9 +704,7 @@ const NewCourseStudentSchedule = () => {
 										/>
 										<Radio
 											name="type_trip"
-											defaultChecked={
-												course.courseStudent?.type_trip === 2
-											}
+											checked={typeTrip === 2}
 											label="SIC"
 											disabled={
 												course.courseStudent?.approve ||
@@ -708,9 +721,7 @@ const NewCourseStudentSchedule = () => {
 										/>
 										<Radio
 											name="type_trip"
-											defaultChecked={
-												course.courseStudent?.type_trip === 3
-											}
+											checked={typeTrip === 3}
 											label="SFI"
 											disabled={
 												course.courseStudent?.approve ||
@@ -727,9 +738,7 @@ const NewCourseStudentSchedule = () => {
 										/>
 										<Radio
 											name="type_trip"
-											defaultChecked={
-												course.courseStudent?.type_trip === 4
-											}
+											checked={typeTrip === 4}
 											label="SFE"
 											disabled={
 												course.courseStudent?.approve ||
@@ -746,9 +755,7 @@ const NewCourseStudentSchedule = () => {
 										/>
 										<Radio
 											name="type_trip"
-											defaultChecked={
-												course.courseStudent?.type_trip === 5
-											}
+											checked={typeTrip === 5}
 											label="PI"
 											disabled={
 												course.courseStudent?.approve ||
@@ -780,9 +787,7 @@ const NewCourseStudentSchedule = () => {
 									<div className="flex flex-col gap-2">
 										<Radio
 											name="license"
-											defaultChecked={
-												course.courseStudent?.license === 1
-											}
+											checked={license === 1}
 											disabled={
 												course.courseStudent?.approve ||
 												!canViewContent
@@ -797,9 +802,7 @@ const NewCourseStudentSchedule = () => {
 										/>
 										<Radio
 											name="license"
-											defaultChecked={
-												course.courseStudent?.license === 2
-											}
+											checked={license === 2}
 											label="Commercial"
 											color="red"
 											disabled={
@@ -818,9 +821,7 @@ const NewCourseStudentSchedule = () => {
 												course.courseStudent?.approve ||
 												!canViewContent
 											}
-											defaultChecked={
-												course.courseStudent?.license === 3
-											}
+											checked={license === 3}
 											label="Privado"
 											color="red"
 											onChange={() => handleChangeRadio(3, 'license')}
@@ -835,9 +836,7 @@ const NewCourseStudentSchedule = () => {
 												course.courseStudent?.approve ||
 												!canViewContent
 											}
-											defaultChecked={
-												course.courseStudent?.license === 4
-											}
+											checked={license === 4}
 											label="FANB"
 											color="red"
 											onChange={() => handleChangeRadio(4, 'license')}
@@ -867,9 +866,7 @@ const NewCourseStudentSchedule = () => {
 												course.courseStudent?.approve ||
 												!canViewContent
 											}
-											defaultChecked={
-												course.courseStudent?.regulation === 1
-											}
+											checked={regulation === 1}
 											label="INAC"
 											color="red"
 											onChange={() =>
@@ -886,9 +883,7 @@ const NewCourseStudentSchedule = () => {
 												course.courseStudent?.approve ||
 												!canViewContent
 											}
-											defaultChecked={
-												course.courseStudent?.regulation === 2
-											}
+											checked={regulation === 2}
 											label="No-INAC"
 											color="red"
 											onChange={() =>
