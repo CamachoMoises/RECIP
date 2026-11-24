@@ -38,6 +38,7 @@ import ModalFormUser from '../users/modalFormUser';
 import { PermissionsValidate } from '../../../services/permissionsValidate';
 import LoadingPage from '../../../components/LoadingPage';
 import ErrorPage from '../../../components/ErrorPage';
+import TestListPagination from '../test/components/TestListPagination';
 import {
 	breadCrumbsItems,
 	user,
@@ -54,38 +55,81 @@ const getInitials = (u: user) =>
 	`${u.name?.[0] ?? ''}${u.last_name?.[0] ?? ''}`.toUpperCase() ||
 	'?';
 
+const PAGE_SIZE = 20;
+
 const TableInstructors = () => {
 	const dispatch = useDispatch<AppDispatch>();
 	const [openNewUser, setOpenNewUser] = useState(false);
 	const [userSelect, setUserSelect] = useState<user | null>(null);
-	const [userDocTypes, setUserDocTypes] = useState<
-		userDocType[] | null
-	>(null);
+	const [userDocTypes, setUserDocTypes] = useState<userDocType[] | null>(
+		null,
+	);
 	const [searchTerm, setSearchTerm] = useState('');
+	const [debouncedSearch, setDebouncedSearch] = useState('');
+	const [active, setActive] = useState(1);
 	const [pendingDisable, setPendingDisable] = useState<user | null>(
 		null,
 	);
 	const [isDisabling, setIsDisabling] = useState(false);
 
-	const { instructorList, status, error } = useSelector(
-		(state: RootState) => state.users,
-	);
+	const {
+		instructorList,
+		instructorsTotalItems,
+		instructorsTotalPages,
+		instructorsCurrentPage,
+		status,
+		error,
+	} = useSelector((state: RootState) => state.users);
 	const validated = PermissionsValidate(['staff']);
 
-	const filteredInstructors = instructorList?.filter((instructor) => {
-		const q = searchTerm.toLowerCase();
-		return (
-			`${instructor.name} ${instructor.last_name}`
-				.toLowerCase()
-				.includes(q) ||
-			instructor.email.toLowerCase().includes(q) ||
-			instructor.rank?.toLowerCase().includes(q) ||
-			instructor.phone?.toLowerCase().includes(q) ||
-			`${instructor.user_doc_type?.symbol}-${instructor.doc_number}`
-				.toLowerCase()
-				.includes(q)
+	const isSearching = debouncedSearch.trim() !== '';
+	const query = debouncedSearch.trim().toLowerCase();
+
+	const filteredInstructors = isSearching
+		? instructorList?.filter((instructor) => {
+				return (
+					`${instructor.name} ${instructor.last_name}`
+						.toLowerCase()
+						.includes(query) ||
+					instructor.email.toLowerCase().includes(query) ||
+					instructor.rank?.toLowerCase().includes(query) ||
+					instructor.phone?.toLowerCase().includes(query) ||
+					`${instructor.user_doc_type?.symbol}-${instructor.doc_number}`
+						.toLowerCase()
+						.includes(query)
+				);
+			})
+		: instructorList;
+
+	const loadInstructors = (page = 1, searching = isSearching) => {
+		if (searching) {
+			dispatch(fetchInstructors({ status: true, pageSize: -1 }));
+			return;
+		}
+		dispatch(
+			fetchInstructors({
+				status: true,
+				currentPage: page,
+				pageSize: PAGE_SIZE,
+			}),
 		);
-	});
+	};
+
+	useEffect(() => {
+		const t = setTimeout(() => setDebouncedSearch(searchTerm), 350);
+		return () => clearTimeout(t);
+	}, [searchTerm]);
+
+	useEffect(() => {
+		const searching = debouncedSearch.trim() !== '';
+		setActive(1);
+		loadInstructors(1, searching);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [debouncedSearch, dispatch]);
+
+	useEffect(() => {
+		if (!isSearching) setActive(instructorsCurrentPage || 1);
+	}, [isSearching, instructorsCurrentPage]);
 
 	const handleOpen = async (user: user | null = null) => {
 		const { resp, status: s } = await axiosGetDefault(
@@ -101,7 +145,7 @@ const TableInstructors = () => {
 	};
 
 	const handleRefreshData = () => {
-		dispatch(fetchInstructors({ status: true }));
+		loadInstructors(isSearching ? 1 : active, isSearching);
 	};
 
 	const handleDisableInstructor = async () => {
@@ -122,9 +166,31 @@ const TableInstructors = () => {
 		}
 	};
 
-	useEffect(() => {
-		dispatch(fetchInstructors({ status: true }));
-	}, [dispatch]);
+	const getItemProps = (index: number) =>
+		({
+			variant: active === index ? 'filled' : 'text',
+			color: 'gray',
+			onClick: () => {
+				setActive(index);
+				loadInstructors(index, false);
+			},
+			className: 'rounded-full',
+		}) as any;
+
+	const next = () => {
+		if (active === instructorsTotalPages) return;
+		const nextPage = active + 1;
+		setActive(nextPage);
+		loadInstructors(nextPage, false);
+	};
+
+	const prev = () => {
+		if (active === 1) return;
+		const prevPage = active - 1;
+		setActive(prevPage);
+		loadInstructors(prevPage, false);
+	};
+
 
 	if (
 		status === 'loading' &&
@@ -171,12 +237,12 @@ const TableInstructors = () => {
 									onPointerEnterCapture={undefined}
 									onPointerLeaveCapture={undefined}
 								>
-									{filteredInstructors?.length ?? 0} instructor
-									{(filteredInstructors?.length ?? 0) === 1
+									{isSearching ? (filteredInstructors?.length ?? 0) : instructorsTotalItems} instructor
+									{(isSearching ? (filteredInstructors?.length ?? 0) : instructorsTotalItems) === 1
 										? ''
 										: 'es'}
-									{searchTerm
-										? ` para "${searchTerm}"`
+									{isSearching
+										? ` para "${debouncedSearch.trim()}"`
 										: ' registrados'}
 								</Typography>
 							</div>
@@ -433,6 +499,23 @@ const TableInstructors = () => {
 								</tbody>
 							</table>
 						</div>
+						{!isSearching && instructorsTotalPages > 1 && (
+							<div className="px-4 pb-4">
+								<TestListPagination
+									active={active}
+									totalPages={instructorsTotalPages}
+									totalItems={instructorsTotalItems}
+									getItemProps={getItemProps}
+									onPrev={prev}
+									onNext={next}
+								/>
+							</div>
+						)}
+						{isSearching && (
+							<div className="px-4 pb-4 pt-2 text-center text-sm text-gray-600">
+								Mostrando {filteredInstructors?.length ?? 0} resultado(s) en búsqueda global
+							</div>
+						)}
 					</CardBody>
 				</Card>
 			</div>

@@ -149,8 +149,8 @@ const GeneralCourses = () => {
 				}),
 			);
 			await dispatch(fetchCourse(CS.course_id ? CS.course_id : -1));
-			await dispatch(fetchInstructors({ status: true }));
-			await dispatch(fetchStudents({ status: true }));
+			await dispatch(fetchInstructors({ status: true, pageSize: -1 }));
+			await dispatch(fetchStudents({ status: true, pageSize: -1 }));
 			await dispatch(fetchSchedule(CS.id ? CS.id : -1));
 			navigate(`../new_course/${CS.id}/${CS.course_id}`);
 		} catch (error) {
@@ -171,8 +171,8 @@ const GeneralCourses = () => {
 		);
 		await dispatch(fetchCourse(CS.course_id ? CS.course_id : -1));
 		await dispatch(fetchCourseStudent(CS.id ? CS.id : -1));
-		await dispatch(fetchInstructors({ status: true }));
-		await dispatch(fetchStudents({ status: true }));
+		await dispatch(fetchInstructors({ status: true, pageSize: -1 }));
+		await dispatch(fetchStudents({ status: true, pageSize: -1 }));
 		await dispatch(fetchSchedule(CS.id ? CS.id : -1));
 		navigate(`../new_course/${CS.id}/${CS.course_id}`);
 	};
@@ -187,8 +187,8 @@ const GeneralCourses = () => {
 		);
 		await dispatch(fetchCourse(CS.course_id ? CS.course_id : -1));
 		await dispatch(fetchCourseStudent(CS.id ? CS.id : -1));
-		await dispatch(fetchInstructors({ status: true }));
-		await dispatch(fetchStudents({ status: true }));
+		await dispatch(fetchInstructors({ status: true, pageSize: -1 }));
+		await dispatch(fetchStudents({ status: true, pageSize: -1 }));
 		await dispatch(fetchSchedule(CS.id ? CS.id : -1));
 		navigate(`../view_course/${CS.id}/${CS.course_id}`);
 	};

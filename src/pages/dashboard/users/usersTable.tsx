@@ -40,6 +40,7 @@ import {
 	UserRound,
 } from 'lucide-react';
 import ModalFormUser from './modalFormUser';
+import TestListPagination from '../test/components/TestListPagination';
 import {
 	breadCrumbsItems,
 	user,
@@ -66,7 +67,10 @@ const UserTable = () => {
 	const [userDocTypes, setUserDocTypes] = useState<
 		userDocType[] | null
 	>(null);
+	const PAGE_SIZE = 20;
 	const [searchTerm, setSearchTerm] = useState('');
+	const [debouncedSearch, setDebouncedSearch] = useState('');
+	const [active, setActive] = useState(1);
 	const [userToImpersonate, setUserToImpersonate] =
 		useState<user | null>(null);
 	const [isImpersonating, setIsImpersonating] = useState(false);
@@ -81,24 +85,58 @@ const UserTable = () => {
 		user: user;
 	} | null>(null);
 	const [isActionLoading, setIsActionLoading] = useState(false);
-	const { usersList, status, error } = useSelector(
-		(state: RootState) => state.users,
-	);
+	const {
+		usersList,
+		usersTotalItems,
+		usersTotalPages,
+		usersCurrentPage,
+		status,
+		error,
+	} = useSelector((state: RootState) => state.users);
 	const auth = useSelector((state: RootState) => state.auth);
 	const canImpersonate = auth.user?.is_superuser === true;
 
-	const filteredUsers = usersList?.filter(
-		(user) =>
-			`${user.name} ${user.last_name}`
-				.toLowerCase()
-				.includes(searchTerm.toLowerCase()) ||
-			user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			user.rank?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			user.phone?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			`${user.user_doc_type?.symbol}-${user.doc_number}`
-				.toLowerCase()
-				.includes(searchTerm.toLowerCase()),
-	);
+	const isSearching = debouncedSearch.trim() !== '';
+	const query = debouncedSearch.trim().toLowerCase();
+
+	const filteredUsers = isSearching
+		? usersList?.filter(
+				(u) =>
+					`${u.name} ${u.last_name}`
+						.toLowerCase()
+						.includes(query) ||
+					u.email.toLowerCase().includes(query) ||
+					u.rank?.toLowerCase().includes(query) ||
+					u.phone?.toLowerCase().includes(query) ||
+					`${u.user_doc_type?.symbol}-${u.doc_number}`
+						.toLowerCase()
+						.includes(query),
+			)
+		: usersList;
+
+	const loadUsers = (page = 1, searching = isSearching) => {
+		if (searching) {
+			dispatch(fetchUsers({ pageSize: -1 }));
+			return;
+		}
+		dispatch(fetchUsers({ currentPage: page, pageSize: PAGE_SIZE }));
+	};
+
+	useEffect(() => {
+		const t = setTimeout(() => setDebouncedSearch(searchTerm), 350);
+		return () => clearTimeout(t);
+	}, [searchTerm]);
+
+	useEffect(() => {
+		const searching = debouncedSearch.trim() !== '';
+		setActive(1);
+		loadUsers(1, searching);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [debouncedSearch, dispatch]);
+
+	useEffect(() => {
+		if (!isSearching) setActive(usersCurrentPage || 1);
+	}, [isSearching, usersCurrentPage]);
 
 	const handleOpen = async (user: user | null = null) => {
 		try {
@@ -194,9 +232,30 @@ const UserTable = () => {
 		}
 	};
 
-	useEffect(() => {
-		dispatch(fetchUsers());
-	}, [dispatch]);
+	const getItemProps = (index: number) =>
+		({
+			variant: active === index ? 'filled' : 'text',
+			color: 'gray',
+			onClick: () => {
+				setActive(index);
+				loadUsers(index, false);
+			},
+			className: 'rounded-full',
+		}) as any;
+
+	const next = () => {
+		if (active === usersTotalPages) return;
+		const nextPage = active + 1;
+		setActive(nextPage);
+		loadUsers(nextPage, false);
+	};
+
+	const prev = () => {
+		if (active === 1) return;
+		const prevPage = active - 1;
+		setActive(prevPage);
+		loadUsers(prevPage, false);
+	};
 
 	// Solo pantalla completa en la carga inicial; las acciones puntuales usan
 	// confirmaciones locales para no desmontar la tabla.
@@ -313,10 +372,10 @@ const UserTable = () => {
 								onPointerLeaveCapture={undefined}
 								placeholder={undefined}
 							>
-								{filteredUsers?.length ?? 0} usuario
-								{(filteredUsers?.length ?? 0) === 1 ? '' : 's'}
-								{searchTerm
-									? ` para "${searchTerm}"`
+								{isSearching ? (filteredUsers?.length ?? 0) : usersTotalItems} usuario
+								{(isSearching ? (filteredUsers?.length ?? 0) : usersTotalItems) === 1 ? '' : 's'}
+								{isSearching
+									? ` para "${debouncedSearch.trim()}"`
 									: ' registrados'}
 							</Typography>
 						</div>
@@ -798,6 +857,23 @@ const UserTable = () => {
 							</tbody>
 						</table>
 					</div>
+					{!isSearching && usersTotalPages > 1 && (
+						<div className="px-4 pb-4">
+							<TestListPagination
+								active={active}
+								totalPages={usersTotalPages}
+								totalItems={usersTotalItems}
+								getItemProps={getItemProps}
+								onPrev={prev}
+								onNext={next}
+							/>
+						</div>
+					)}
+					{isSearching && (
+						<div className="px-4 pb-4 pt-2 text-center text-sm text-gray-600">
+							Mostrando {filteredUsers?.length ?? 0} resultado(s) en búsqueda global
+						</div>
+					)}
 				</CardBody>
 			</Card>
 

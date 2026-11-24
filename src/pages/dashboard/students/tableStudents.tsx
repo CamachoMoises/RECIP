@@ -38,6 +38,7 @@ import ModalFormUser from '../users/modalFormUser';
 import { PermissionsValidate } from '../../../services/permissionsValidate';
 import LoadingPage from '../../../components/LoadingPage';
 import ErrorPage from '../../../components/ErrorPage';
+import TestListPagination from '../test/components/TestListPagination';
 import {
 	breadCrumbsItems,
 	user,
@@ -54,38 +55,81 @@ const getInitials = (u: user) =>
 	`${u.name?.[0] ?? ''}${u.last_name?.[0] ?? ''}`.toUpperCase() ||
 	'?';
 
+const PAGE_SIZE = 20;
+
 const TableStudents = () => {
 	const dispatch = useDispatch<AppDispatch>();
 	const [openNewUser, setOpenNewUser] = useState(false);
 	const [userSelect, setUserSelect] = useState<user | null>(null);
-	const [userDocTypes, setUserDocTypes] = useState<
-		userDocType[] | null
-	>(null);
+	const [userDocTypes, setUserDocTypes] = useState<userDocType[] | null>(
+		null,
+	);
 	const [searchTerm, setSearchTerm] = useState('');
+	const [debouncedSearch, setDebouncedSearch] = useState('');
+	const [active, setActive] = useState(1);
 	const [pendingDisable, setPendingDisable] = useState<user | null>(
 		null,
 	);
 	const [isDisabling, setIsDisabling] = useState(false);
 
-	const { studentList, status, error } = useSelector(
-		(state: RootState) => state.users,
-	);
+	const {
+		studentList,
+		studentsTotalItems,
+		studentsTotalPages,
+		studentsCurrentPage,
+		status,
+		error,
+	} = useSelector((state: RootState) => state.users);
 	const validated = PermissionsValidate(['instructor', 'staff']);
 
-	const filteredStudents = studentList?.filter((student) => {
-		const q = searchTerm.toLowerCase();
-		return (
-			`${student.name} ${student.last_name}`
-				.toLowerCase()
-				.includes(q) ||
-			student.email.toLowerCase().includes(q) ||
-			student.rank?.toLowerCase().includes(q) ||
-			student.phone?.toLowerCase().includes(q) ||
-			`${student.user_doc_type?.symbol}-${student.doc_number}`
-				.toLowerCase()
-				.includes(q)
+	const isSearching = debouncedSearch.trim() !== '';
+	const query = debouncedSearch.trim().toLowerCase();
+
+	const filteredStudents = isSearching
+		? studentList?.filter((student) => {
+				return (
+					`${student.name} ${student.last_name}`
+						.toLowerCase()
+						.includes(query) ||
+					student.email.toLowerCase().includes(query) ||
+					student.rank?.toLowerCase().includes(query) ||
+					student.phone?.toLowerCase().includes(query) ||
+					`${student.user_doc_type?.symbol}-${student.doc_number}`
+						.toLowerCase()
+						.includes(query)
+				);
+			})
+		: studentList;
+
+	const loadStudents = (page = 1, searching = isSearching) => {
+		if (searching) {
+			dispatch(fetchStudents({ status: true, pageSize: -1 }));
+			return;
+		}
+		dispatch(
+			fetchStudents({
+				status: true,
+				currentPage: page,
+				pageSize: PAGE_SIZE,
+			}),
 		);
-	});
+	};
+
+	useEffect(() => {
+		const t = setTimeout(() => setDebouncedSearch(searchTerm), 350);
+		return () => clearTimeout(t);
+	}, [searchTerm]);
+
+	useEffect(() => {
+		const searching = debouncedSearch.trim() !== '';
+		setActive(1);
+		loadStudents(1, searching);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [debouncedSearch, dispatch]);
+
+	useEffect(() => {
+		if (!isSearching) setActive(studentsCurrentPage || 1);
+	}, [isSearching, studentsCurrentPage]);
 
 	const handleOpen = async (user: user | null = null) => {
 		const { resp, status: s } = await axiosGetDefault(
@@ -101,7 +145,7 @@ const TableStudents = () => {
 	};
 
 	const handleRefreshData = () => {
-		dispatch(fetchStudents({ status: true }));
+		loadStudents(isSearching ? 1 : active, isSearching);
 	};
 
 	const handleDisableStudent = async () => {
@@ -122,9 +166,31 @@ const TableStudents = () => {
 		}
 	};
 
-	useEffect(() => {
-		dispatch(fetchStudents({ status: true }));
-	}, [dispatch]);
+	const getItemProps = (index: number) =>
+		({
+			variant: active === index ? 'filled' : 'text',
+			color: 'gray',
+			onClick: () => {
+				setActive(index);
+				loadStudents(index, false);
+			},
+			className: 'rounded-full',
+		}) as any;
+
+	const next = () => {
+		if (active === studentsTotalPages) return;
+		const nextPage = active + 1;
+		setActive(nextPage);
+		loadStudents(nextPage, false);
+	};
+
+	const prev = () => {
+		if (active === 1) return;
+		const prevPage = active - 1;
+		setActive(prevPage);
+		loadStudents(prevPage, false);
+	};
+
 
 	if (
 		status === 'loading' &&
@@ -174,10 +240,10 @@ const TableStudents = () => {
 									onPointerEnterCapture={undefined}
 									onPointerLeaveCapture={undefined}
 								>
-									{filteredStudents?.length ?? 0} participante
-									{(filteredStudents?.length ?? 0) === 1 ? '' : 's'}
-									{searchTerm
-										? ` para "${searchTerm}"`
+									{isSearching ? (filteredStudents?.length ?? 0) : studentsTotalItems} participante
+									{(isSearching ? (filteredStudents?.length ?? 0) : studentsTotalItems) === 1 ? '' : 's'}
+									{isSearching
+										? ` para "${debouncedSearch.trim()}"`
 										: ' registrados'}
 								</Typography>
 							</div>
@@ -433,6 +499,23 @@ const TableStudents = () => {
 								</tbody>
 							</table>
 						</div>
+						{!isSearching && studentsTotalPages > 1 && (
+							<div className="px-4 pb-4">
+								<TestListPagination
+									active={active}
+									totalPages={studentsTotalPages}
+									totalItems={studentsTotalItems}
+									getItemProps={getItemProps}
+									onPrev={prev}
+									onNext={next}
+								/>
+							</div>
+						)}
+						{isSearching && (
+							<div className="px-4 pb-4 pt-2 text-center text-sm text-gray-600">
+								Mostrando {filteredStudents?.length ?? 0} resultado(s) en búsqueda global
+							</div>
+						)}
 					</CardBody>
 				</Card>
 			</div>

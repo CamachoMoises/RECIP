@@ -1,6 +1,13 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { axiosGetSlice, axiosPostSlice, axiosPutSlice } from '../services/axios';
-import { StatusParam, UserState, user, suggestion, searchedStudentItem } from '../types/utilities';
+import {
+	StatusParam,
+	UserState,
+	paginatedResponse,
+	searchedStudentItem,
+	suggestion,
+	user,
+} from '../types/utilities';
 import { buildUserUpdatePayload } from '../utils/userPayload';
 
 
@@ -10,8 +17,20 @@ const initialState: UserState = {
 	userLogged: null,
 	userSelected: null,
 	usersList: [],
+	usersTotalItems: 0,
+	usersCurrentPage: 1,
+	usersPageSize: 20,
+	usersTotalPages: 1,
 	studentList: [],
+	studentsTotalItems: 0,
+	studentsCurrentPage: 1,
+	studentsPageSize: 20,
+	studentsTotalPages: 1,
 	instructorList: [],
+	instructorsTotalItems: 0,
+	instructorsCurrentPage: 1,
+	instructorsPageSize: 20,
+	instructorsTotalPages: 1,
 	searchedStudent: [],
 	suggestionList: [],
 	suggestionSelected: null,
@@ -19,11 +38,14 @@ const initialState: UserState = {
 };
 
 // Acción asíncrona para obtener los usuarios
-export const fetchUsers = createAsyncThunk<user[]>(
+export const fetchUsers = createAsyncThunk<
+	paginatedResponse<user>,
+	{ pageSize?: number; currentPage?: number } | undefined
+>(
 	'user/fetchUsers',
-	async (_, { rejectWithValue }) => {
+	async (params = {}, { rejectWithValue }) => {
 		try {
-			const response = await axiosGetSlice('api/users');
+			const response = await axiosGetSlice('api/users', params);
 			return response;
 		} catch (error: any) {
 			return rejectWithValue(error.message);
@@ -55,7 +77,10 @@ export const fetchUser = createAsyncThunk<user, number>(
 	}
 );
 
-export const fetchStudents = createAsyncThunk<user[], StatusParam | undefined>(
+export const fetchStudents = createAsyncThunk<
+	paginatedResponse<user>,
+	StatusParam | undefined
+>(
 	'user/fetchStudents',
 	async (params = {}, { rejectWithValue }) => {
 		try {
@@ -66,7 +91,10 @@ export const fetchStudents = createAsyncThunk<user[], StatusParam | undefined>(
 		}
 	}
 );
-export const fetchInstructors = createAsyncThunk<user[], StatusParam | undefined>(
+export const fetchInstructors = createAsyncThunk<
+	paginatedResponse<user>,
+	StatusParam | undefined
+>(
 	'user/fetchInstructors',
 	async (params = {}, { rejectWithValue }) => {
 		try {
@@ -230,10 +258,17 @@ const userSlice = createSlice({
 			.addCase(fetchUsers.pending, (state) => {
 				state.status = 'loading';
 			})
-			.addCase(fetchUsers.fulfilled, (state, action: PayloadAction<user[]>) => {
-				state.status = 'succeeded';
-				state.usersList = action.payload;
-			})
+			.addCase(
+				fetchUsers.fulfilled,
+				(state, action: PayloadAction<paginatedResponse<user>>) => {
+					state.status = 'succeeded';
+					state.usersList = action.payload.data;
+					state.usersTotalItems = action.payload.totalItems;
+					state.usersCurrentPage = action.payload.currentPage;
+					state.usersPageSize = action.payload.pageSize;
+					state.usersTotalPages = action.payload.totalPages;
+				},
+			)
 			.addCase(fetchUsers.rejected, (state, action) => {
 				state.status = 'failed';
 				state.error = action.payload as string;
@@ -266,10 +301,17 @@ const userSlice = createSlice({
 			.addCase(fetchStudents.pending, (state) => {
 				state.status = 'loading';
 			})
-			.addCase(fetchStudents.fulfilled, (state, action: PayloadAction<user[]>) => {
-				state.status = 'succeeded';
-				state.studentList = action.payload;
-			})
+			.addCase(
+				fetchStudents.fulfilled,
+				(state, action: PayloadAction<paginatedResponse<user>>) => {
+					state.status = 'succeeded';
+					state.studentList = action.payload.data;
+					state.studentsTotalItems = action.payload.totalItems;
+					state.studentsCurrentPage = action.payload.currentPage;
+					state.studentsPageSize = action.payload.pageSize;
+					state.studentsTotalPages = action.payload.totalPages;
+				},
+			)
 			.addCase(fetchStudents.rejected, (state, action) => {
 				state.status = 'failed';
 				state.error = action.payload as string;
@@ -279,10 +321,17 @@ const userSlice = createSlice({
 			.addCase(fetchInstructors.pending, (state) => {
 				state.status = 'loading';
 			})
-			.addCase(fetchInstructors.fulfilled, (state, action: PayloadAction<user[]>) => {
-				state.status = 'succeeded';
-				state.instructorList = action.payload;
-			})
+			.addCase(
+				fetchInstructors.fulfilled,
+				(state, action: PayloadAction<paginatedResponse<user>>) => {
+					state.status = 'succeeded';
+					state.instructorList = action.payload.data;
+					state.instructorsTotalItems = action.payload.totalItems;
+					state.instructorsCurrentPage = action.payload.currentPage;
+					state.instructorsPageSize = action.payload.pageSize;
+					state.instructorsTotalPages = action.payload.totalPages;
+				},
+			)
 			.addCase(fetchInstructors.rejected, (state, action) => {
 				state.status = 'failed';
 				state.error = action.payload as string;

@@ -354,7 +354,19 @@ export interface breadCrumbsItems {
     href: string;
     parametros?: [];
 }
-export type StatusParam = { status?: boolean };
+export type StatusParam = {
+	status?: boolean;
+	pageSize?: number;
+	currentPage?: number;
+};
+
+export type paginatedResponse<T> = {
+	data: T[];
+	totalItems: number;
+	currentPage: number;
+	pageSize: number;
+	totalPages: number;
+};
 export interface user {
     doc_number: number;
     email: string;
@@ -705,16 +717,28 @@ export type suggestion = {
 }
 
 export interface UserState {
-    userLogged: user | null;
-    userSelected: user | null;
-    usersList: user[];
-    studentList: user[];
-    instructorList: user[];
-    searchedStudent: searchedStudentItem[];
-    suggestionList: suggestion[];
-    suggestionSelected: suggestion | null;
-    status: 'idle' | 'loading' | 'succeeded' | 'failed';
-    error: string | null;
+	userLogged: user | null;
+	userSelected: user | null;
+	usersList: user[];
+	usersTotalItems: number;
+	usersCurrentPage: number;
+	usersPageSize: number;
+	usersTotalPages: number;
+	studentList: user[];
+	studentsTotalItems: number;
+	studentsCurrentPage: number;
+	studentsPageSize: number;
+	studentsTotalPages: number;
+	instructorList: user[];
+	instructorsTotalItems: number;
+	instructorsCurrentPage: number;
+	instructorsPageSize: number;
+	instructorsTotalPages: number;
+	searchedStudent: searchedStudentItem[];
+	suggestionList: suggestion[];
+	suggestionSelected: suggestion | null;
+	status: 'idle' | 'loading' | 'succeeded' | 'failed';
+	error: string | null;
 }
 export interface SignatureUrls {
     student?: string;

@@ -19,8 +19,6 @@ import { useDispatch } from 'react-redux';
 import { AppDispatch } from '../../../store';
 import {
 	createUser,
-	fetchInstructors,
-	fetchStudents,
 	updateUser,
 	userInstructor,
 	userStudent,
@@ -186,11 +184,9 @@ const ModalFormUser = ({
 			const created = await dispatch(createUser(req)).unwrap();
 			if (module === 1 && created.id != null) {
 				await dispatch(userStudent(created.id)).unwrap();
-				await dispatch(fetchStudents());
 			}
 			if (module === 2 && created.id != null) {
 				await dispatch(userInstructor(created.id)).unwrap();
-				await dispatch(fetchInstructors());
 			}
 			toast.success(`${MODULE_NAME[module] ?? 'Usuario'} creado`);
 			onSuccess?.();
