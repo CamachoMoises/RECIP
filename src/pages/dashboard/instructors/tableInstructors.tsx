@@ -6,14 +6,28 @@ import {
 	Button,
 	Card,
 	CardBody,
-	CardHeader,
-	Typography,
-	Tooltip,
+	Chip,
+	Dialog,
+	DialogBody,
+	DialogFooter,
+	DialogHeader,
 	IconButton,
 	Input,
-	Chip,
+	Menu,
+	MenuHandler,
+	MenuItem,
+	MenuList,
+	Typography,
 } from '@material-tailwind/react';
-import { Plus, Search, Pencil, Trash2 } from 'lucide-react';
+import {
+	Ban,
+	Mail,
+	MoreVertical,
+	Pencil,
+	Phone,
+	Plus,
+	Search,
+} from 'lucide-react';
 import {
 	axiosGetDefault,
 	axiosPutDefault,
@@ -22,6 +36,8 @@ import toast from 'react-hot-toast';
 import PageTitle from '../../../components/PageTitle';
 import ModalFormUser from '../users/modalFormUser';
 import { PermissionsValidate } from '../../../services/permissionsValidate';
+import LoadingPage from '../../../components/LoadingPage';
+import ErrorPage from '../../../components/ErrorPage';
 import {
 	breadCrumbsItems,
 	user,
@@ -29,11 +45,14 @@ import {
 } from '../../../types/utilities';
 
 const breadCrumbs: breadCrumbsItems[] = [
-	{
-		name: 'Inicio',
-		href: '/dashboard',
-	},
+	{ name: 'Inicio', href: '/dashboard' },
 ];
+
+const TABLE_HEAD = ['Instructor', 'Contacto', 'Estado', 'Acciones'];
+
+const getInitials = (u: user) =>
+	`${u.name?.[0] ?? ''}${u.last_name?.[0] ?? ''}`.toUpperCase() ||
+	'?';
 
 const TableInstructors = () => {
 	const dispatch = useDispatch<AppDispatch>();
@@ -43,37 +62,36 @@ const TableInstructors = () => {
 		userDocType[] | null
 	>(null);
 	const [searchTerm, setSearchTerm] = useState('');
-	const { instructorList } = useSelector(
+	const [pendingDisable, setPendingDisable] = useState<user | null>(
+		null,
+	);
+	const [isDisabling, setIsDisabling] = useState(false);
+
+	const { instructorList, status, error } = useSelector(
 		(state: RootState) => state.users,
 	);
-
-	// La gestión de instructores es solo de staff; el RouteGuard de
-	// /dashboard/instructors ya lo exige, esto evita que los controles
-	// internes queden habilitados si la página se renderiza por otra vía.
 	const validated = PermissionsValidate(['staff']);
 
-	const filteredInstructors = instructorList?.filter(
-		(instructor) =>
+	const filteredInstructors = instructorList?.filter((instructor) => {
+		const q = searchTerm.toLowerCase();
+		return (
 			`${instructor.name} ${instructor.last_name}`
 				.toLowerCase()
-				.includes(searchTerm.toLowerCase()) ||
-			instructor.email
-				.toLowerCase()
-				.includes(searchTerm.toLowerCase()) ||
-			instructor.rank?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			instructor.phone
-				?.toLowerCase()
-				.includes(searchTerm.toLowerCase()) ||
+				.includes(q) ||
+			instructor.email.toLowerCase().includes(q) ||
+			instructor.rank?.toLowerCase().includes(q) ||
+			instructor.phone?.toLowerCase().includes(q) ||
 			`${instructor.user_doc_type?.symbol}-${instructor.doc_number}`
 				.toLowerCase()
-				.includes(searchTerm.toLowerCase()),
-	);
+				.includes(q)
+		);
+	});
 
 	const handleOpen = async (user: user | null = null) => {
-		const { resp, status } = await axiosGetDefault(
+		const { resp, status: s } = await axiosGetDefault(
 			'api/users/userDocType',
 		);
-		if (status > 199 && status < 400) {
+		if (s > 199 && s < 400) {
 			setUserDocTypes(resp);
 			setUserSelect(user);
 			setOpenNewUser(!openNewUser);
@@ -86,16 +104,21 @@ const TableInstructors = () => {
 		dispatch(fetchInstructors({ status: true }));
 	};
 
-	const handleDisableInstructor = async (userId: number) => {
+	const handleDisableInstructor = async () => {
+		if (!pendingDisable?.id) return;
+		setIsDisabling(true);
 		try {
 			await axiosPutDefault('api/users/disable-role', {
-				user_id: userId,
+				user_id: pendingDisable.id,
 				role: 'instructor',
 			});
-			toast.success('Instructor deshabilitado correctamente');
+			toast.success('Rol de instructor desactivado');
+			setPendingDisable(null);
 			handleRefreshData();
 		} catch {
-			toast.error('Error al deshabilitar instructor');
+			toast.error('No se pudo desactivar el rol de instructor');
+		} finally {
+			setIsDisabling(false);
 		}
 	};
 
@@ -103,45 +126,70 @@ const TableInstructors = () => {
 		dispatch(fetchInstructors({ status: true }));
 	}, [dispatch]);
 
+	if (
+		status === 'loading' &&
+		(!instructorList || instructorList.length === 0)
+	) {
+		return <LoadingPage />;
+	}
+	if (
+		status === 'failed' &&
+		(!instructorList || instructorList.length === 0)
+	) {
+		return <ErrorPage error={error || 'Error indefinido'} />;
+	}
+
 	return (
 		<>
-			<PageTitle title="Instructores" breadCrumbs={breadCrumbs} />
+			<div className="container mx-auto px-4 pb-8">
+				<PageTitle title="Instructores" breadCrumbs={breadCrumbs} />
 
-			<div className="flex flex-col gap-6">
-				{/* Card de acciones */}
 				<Card
-					className="w-full"
+					className="w-full overflow-hidden border border-blue-gray-100 shadow-sm"
 					placeholder={undefined}
 					onPointerEnterCapture={undefined}
 					onPointerLeaveCapture={undefined}
 				>
-					<CardBody
-						className="p-4 md:p-6"
-						placeholder={undefined}
-						onPointerEnterCapture={undefined}
-						onPointerLeaveCapture={undefined}
-					>
-						<div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-							<Typography
-								variant="h4"
-								color="blue-gray"
-								placeholder={undefined}
-								onPointerEnterCapture={undefined}
-								onPointerLeaveCapture={undefined}
-							>
-								Gestión de Instructores
-							</Typography>
+					<div className="border-b border-blue-gray-100 p-4 md:p-6">
+						<div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+							<div>
+								<Typography
+									variant="h5"
+									color="blue-gray"
+									className="font-semibold"
+									placeholder={undefined}
+									onPointerEnterCapture={undefined}
+									onPointerLeaveCapture={undefined}
+								>
+									Gestión de Instructores
+								</Typography>
+								<Typography
+									variant="small"
+									color="gray"
+									className="mt-1"
+									placeholder={undefined}
+									onPointerEnterCapture={undefined}
+									onPointerLeaveCapture={undefined}
+								>
+									{filteredInstructors?.length ?? 0} instructor
+									{(filteredInstructors?.length ?? 0) === 1
+										? ''
+										: 'es'}
+									{searchTerm
+										? ` para "${searchTerm}"`
+										: ' registrados'}
+								</Typography>
+							</div>
 
-							<div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-								<div className="relative flex w-full md:w-72">
+							<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+								<div className="relative w-full sm:w-80">
 									<Input
 										type="text"
-										placeholder="Buscar instructor..."
-										className="pr-8"
+										label="Buscar"
 										value={searchTerm}
 										onChange={(e) => setSearchTerm(e.target.value)}
+										className="pr-10"
 										containerProps={{ className: 'min-w-[100px]' }}
-										labelProps={{ className: 'hidden' }}
 										crossOrigin={undefined}
 										onPointerEnterCapture={undefined}
 										onPointerLeaveCapture={undefined}
@@ -150,7 +198,7 @@ const TableInstructors = () => {
 								</div>
 
 								<Button
-									className="flex items-center gap-2"
+									className="flex items-center justify-center gap-2"
 									color="blue"
 									disabled={!validated}
 									onClick={() => handleOpen(null)}
@@ -159,50 +207,11 @@ const TableInstructors = () => {
 									onPointerLeaveCapture={undefined}
 								>
 									<Plus size={18} />
-									Nuevo Instructor
+									Nuevo instructor
 								</Button>
 							</div>
 						</div>
-					</CardBody>
-				</Card>
-
-				{/* Lista de instructores */}
-				<Card
-					className="w-full overflow-hidden"
-					placeholder={undefined}
-					onPointerEnterCapture={undefined}
-					onPointerLeaveCapture={undefined}
-				>
-					<CardHeader
-						floated={false}
-						shadow={false}
-						color="transparent"
-						className="m-0 p-4 md:p-6 border-b"
-						placeholder={undefined}
-						onPointerEnterCapture={undefined}
-						onPointerLeaveCapture={undefined}
-					>
-						<Typography
-							variant="h5"
-							color="blue-gray"
-							placeholder={undefined}
-							onPointerEnterCapture={undefined}
-							onPointerLeaveCapture={undefined}
-						>
-							Listado de Instructores
-						</Typography>
-						<Typography
-							variant="small"
-							color="gray"
-							className="mt-1"
-							placeholder={undefined}
-							onPointerEnterCapture={undefined}
-							onPointerLeaveCapture={undefined}
-						>
-							{filteredInstructors?.length || 0} instructores
-							registrados
-						</Typography>
-					</CardHeader>
+					</div>
 
 					<CardBody
 						className="p-0"
@@ -211,199 +220,213 @@ const TableInstructors = () => {
 						onPointerLeaveCapture={undefined}
 					>
 						<div className="overflow-x-auto">
-							<table className="w-full">
+							<table className="w-full min-w-[860px] table-auto">
 								<thead>
-									<tr>
-										<th className="border-b border-blue-gray-100 bg-blue-gray-50 py-3 px-4 text-left">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-bold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
+									<tr className="bg-blue-gray-50/60">
+										{TABLE_HEAD.map((head) => (
+											<th
+												key={head}
+												className={`border-b border-blue-gray-100 px-4 py-3 ${
+													head === 'Acciones'
+														? 'text-right'
+														: 'text-left'
+												}`}
 											>
-												Instructor
-											</Typography>
-										</th>
-										<th className="border-b border-blue-gray-100 bg-blue-gray-50 py-3 px-4 text-left">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-bold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Contacto
-											</Typography>
-										</th>
-										<th className="border-b border-blue-gray-100 bg-blue-gray-50 py-3 px-4 text-left">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-bold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Estatus
-											</Typography>
-										</th>
-										<th className="border-b border-blue-gray-100 bg-blue-gray-50 py-3 px-4 text-center">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-bold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Acciones
-											</Typography>
-										</th>
+												<Typography
+													variant="small"
+													color="blue-gray"
+													className="text-[11px] font-semibold uppercase tracking-wide opacity-70"
+													placeholder={undefined}
+													onPointerEnterCapture={undefined}
+													onPointerLeaveCapture={undefined}
+												>
+													{head}
+												</Typography>
+											</th>
+										))}
 									</tr>
 								</thead>
 								<tbody>
 									{filteredInstructors?.length ? (
-										filteredInstructors.map((instructor) => (
-										<tr
-											key={instructor.id}
-											className="hover:bg-blue-gray-50/50"
-										>
-										<td className="py-3 px-4 border-b border-blue-gray-100">
-											{instructor.rank && (
-												<Typography
-													variant="small"
-													color="blue-gray"
-													className="text-xs opacity-70"
-													placeholder={undefined}
-													onPointerEnterCapture={undefined}
-													onPointerLeaveCapture={undefined}
+										filteredInstructors.map((instructor, index) => {
+											const isLast =
+												index === filteredInstructors.length - 1;
+											const cellClass = `px-4 py-4 align-top ${
+												isLast ? '' : 'border-b border-blue-gray-50'
+											}`;
+											return (
+												<tr
+													key={instructor.id}
+													className="transition-colors hover:bg-blue-gray-50/40"
 												>
-													Rango: {instructor.rank}
-												</Typography>
-											)}
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-semibold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												{instructor.name} {instructor.last_name}
-											</Typography>
-											<Typography
-												variant="small"
-												color="gray"
-												className="text-xs break-all"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Email: {instructor.email}
-											</Typography>
-										</td>
-										<td className="py-3 px-4 border-b border-blue-gray-100 text-center">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Doc: {instructor.user_doc_type?.symbol}-
-												{instructor.doc_number}
-											</Typography>
-											<Typography
-												variant="small"
-												color="gray"
-												className="text-xs"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Tel: {instructor.phone || 'N/A'}
-											</Typography>
-										</td>
-											<td className="py-3 px-4 border-b border-blue-gray-100">
-												<div className="flex flex-col gap-1">
-													<Chip
-														variant="ghost"
-														color={
-															instructor.is_active ? 'green' : 'red'
-														}
-														size="sm"
-														value={
-															instructor.is_active
-																? 'Activo'
-																: 'Inactivo'
-														}
-														className="w-fit capitalize"
-													/>
-													{instructor.instructor?.status && (
+													<td className={cellClass}>
+														<div className="flex items-start gap-3">
+															<div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-50 text-sm font-semibold text-amber-800">
+																{getInitials(instructor)}
+															</div>
+															<div className="min-w-0">
+																<Typography
+																	variant="small"
+																	color="blue-gray"
+																	className="font-semibold leading-tight"
+																	placeholder={undefined}
+																	onPointerEnterCapture={undefined}
+																	onPointerLeaveCapture={undefined}
+																>
+																	{instructor.name}{' '}
+																	{instructor.last_name}
+																</Typography>
+																<Typography
+																	variant="small"
+																	color="gray"
+																	className="mt-0.5 text-xs"
+																	placeholder={undefined}
+																	onPointerEnterCapture={undefined}
+																	onPointerLeaveCapture={undefined}
+																>
+																	{instructor.user_doc_type?.symbol ??
+																		'Doc'}
+																	-{instructor.doc_number}
+																</Typography>
+																{instructor.rank && (
+																	<span className="mt-1 inline-flex rounded-md bg-blue-gray-50 px-2 py-0.5 text-[11px] font-medium text-blue-gray-600">
+																		{instructor.rank}
+																	</span>
+																)}
+															</div>
+														</div>
+													</td>
+
+													<td className={cellClass}>
+														<div className="flex flex-col gap-1.5 text-sm text-blue-gray-700">
+															<div className="flex items-center gap-2">
+																<Mail className="h-3.5 w-3.5 shrink-0 text-blue-gray-300" />
+																<span className="break-all">
+																	{instructor.email}
+																</span>
+															</div>
+															<div className="flex items-center gap-2">
+																<Phone className="h-3.5 w-3.5 shrink-0 text-blue-gray-300" />
+																<span>
+																	{instructor.phone || 'Sin teléfono'}
+																</span>
+															</div>
+														</div>
+													</td>
+
+													<td className={cellClass}>
 														<Chip
-															variant="ghost"
-															color="blue"
+															color={
+																instructor.is_active ? 'green' : 'red'
+															}
+															value={
+																instructor.is_active
+																	? 'Activo'
+																	: 'Inactivo'
+															}
 															size="sm"
-															value="Disponible"
-															className="w-fit capitalize"
+															variant="ghost"
+															className="w-fit rounded-full normal-case"
 														/>
-													)}
-												</div>
-											</td>
-											<td className="py-3 px-4 border-b border-blue-gray-100 text-center">
-												<div className="flex justify-center gap-2">
-													<Tooltip content="Editar">
-														<IconButton
-															variant="text"
-															color="blue-gray"
-															onClick={() => handleOpen(instructor)}
-															disabled={!validated}
-															placeholder={undefined}
-															onPointerEnterCapture={undefined}
-															onPointerLeaveCapture={undefined}
-														>
-															<Pencil className="h-4 w-4" />
-														</IconButton>
-													</Tooltip>
-													<Tooltip content="Eliminar">
-														<IconButton
-															variant="text"
-															color="red"
-															disabled={!validated || !instructor.id}
-															onClick={() => {
-																if (instructor.id) {
-																	handleDisableInstructor(instructor.id);
-																}
-															}}
-															placeholder={undefined}
-															onPointerEnterCapture={undefined}
-															onPointerLeaveCapture={undefined}
-														>
-															<Trash2 className="h-4 w-4" />
-														</IconButton>
-													</Tooltip>
-												</div>
-											</td>
-										</tr>
-									))
+													</td>
+
+													<td className={`${cellClass} text-right`}>
+														<div className="flex items-center justify-end gap-2">
+															<Button
+																variant="text"
+																size="sm"
+																color="blue-gray"
+																className="flex items-center gap-2 normal-case"
+																disabled={!validated}
+																onClick={() => handleOpen(instructor)}
+																placeholder={undefined}
+																onPointerEnterCapture={undefined}
+																onPointerLeaveCapture={undefined}
+															>
+																<Pencil className="h-4 w-4" />
+																Editar
+															</Button>
+
+															<Menu placement="bottom-end">
+																<MenuHandler>
+																	<IconButton
+																		variant="text"
+																		color="blue-gray"
+																		aria-label="Más acciones"
+																		disabled={!validated}
+																		placeholder={undefined}
+																		onPointerEnterCapture={undefined}
+																		onPointerLeaveCapture={undefined}
+																	>
+																		<MoreVertical className="h-5 w-5" />
+																	</IconButton>
+																</MenuHandler>
+																<MenuList
+																	placeholder={undefined}
+																	onPointerEnterCapture={undefined}
+																	onPointerLeaveCapture={undefined}
+																	className="min-w-[240px]"
+																>
+																	<MenuItem
+																		className="flex items-center gap-3 text-red-600 focus:bg-red-50 focus:text-red-700"
+																		onClick={() =>
+																			setPendingDisable(instructor)
+																		}
+																		placeholder={undefined}
+																		onPointerEnterCapture={undefined}
+																		onPointerLeaveCapture={undefined}
+																	>
+																		<Ban className="h-4 w-4" />
+																		<div>
+																			<p className="text-sm font-medium">
+																				Desactivar rol de instructor
+																			</p>
+																			<p className="text-xs opacity-70">
+																				Impide nuevas asignaciones
+																				como instructor
+																			</p>
+																		</div>
+																	</MenuItem>
+																</MenuList>
+															</Menu>
+														</div>
+													</td>
+												</tr>
+											);
+										})
 									) : (
 										<tr>
 											<td
-												colSpan={4}
-												className="py-6 text-center"
+												colSpan={TABLE_HEAD.length}
+												className="px-4 py-14"
 											>
-												<Typography
-													variant="small"
-													color="blue-gray"
-													placeholder={undefined}
-													onPointerEnterCapture={undefined}
-													onPointerLeaveCapture={undefined}
-												>
-													No se encontraron instructores
-												</Typography>
+												<div className="flex flex-col items-center justify-center text-center">
+													<div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-gray-50 text-blue-gray-300">
+														<Search className="h-6 w-6" />
+													</div>
+													<Typography
+														variant="small"
+														color="blue-gray"
+														className="font-medium"
+														placeholder={undefined}
+														onPointerEnterCapture={undefined}
+														onPointerLeaveCapture={undefined}
+													>
+														No se encontraron instructores
+													</Typography>
+													<Typography
+														variant="small"
+														color="gray"
+														className="mt-1 max-w-sm text-xs"
+														placeholder={undefined}
+														onPointerEnterCapture={undefined}
+														onPointerLeaveCapture={undefined}
+													>
+														{searchTerm
+															? 'Probá con otro nombre, correo, documento o teléfono.'
+															: 'Creá un instructor para empezar a gestionarlos.'}
+													</Typography>
+												</div>
 											</td>
 										</tr>
 									)}
@@ -414,7 +437,72 @@ const TableInstructors = () => {
 				</Card>
 			</div>
 
-			{/* Modal */}
+			<Dialog
+				open={!!pendingDisable}
+				handler={() => !isDisabling && setPendingDisable(null)}
+				size="sm"
+				placeholder={undefined}
+				onPointerEnterCapture={undefined}
+				onPointerLeaveCapture={undefined}
+			>
+				<DialogHeader
+					placeholder={undefined}
+					onPointerEnterCapture={undefined}
+					onPointerLeaveCapture={undefined}
+				>
+					Desactivar rol de instructor
+				</DialogHeader>
+				<DialogBody
+					placeholder={undefined}
+					onPointerEnterCapture={undefined}
+					onPointerLeaveCapture={undefined}
+				>
+					<Typography
+						variant="paragraph"
+						className="text-sm text-blue-gray-600"
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						¿Desactivar el rol de instructor de{' '}
+						<strong>
+							{pendingDisable?.name} {pendingDisable?.last_name}
+						</strong>
+						? No se borrará su historial, pero no podrá ser asignado
+						en nuevos horarios u operaciones como instructor.
+					</Typography>
+				</DialogBody>
+				<DialogFooter
+					placeholder={undefined}
+					onPointerEnterCapture={undefined}
+					onPointerLeaveCapture={undefined}
+				>
+					<Button
+						variant="text"
+						color="blue-gray"
+						onClick={() => setPendingDisable(null)}
+						disabled={isDisabling}
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						Cancelar
+					</Button>
+					<Button
+						variant="gradient"
+						color="red"
+						onClick={handleDisableInstructor}
+						loading={isDisabling}
+						disabled={isDisabling}
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						Desactivar rol
+					</Button>
+				</DialogFooter>
+			</Dialog>
+
 			{openNewUser && userDocTypes && (
 				<ModalFormUser
 					userSelect={userSelect}

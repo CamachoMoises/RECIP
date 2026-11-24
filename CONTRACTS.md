@@ -116,6 +116,14 @@ arranque usa `alter: false` y no las crea).
 - `401` texto plano: `Invalid User` | `Invalid Password` | `User is inactive`
 - `500` `Internal Server Error`
 
+### POST /auth/impersonate/:user_id
+- Auth: sí (Bearer del administrador, `requireSuperuser`). Sin body, sin contraseña.
+- `200` → `{ email, user, token, impersonated_by, expires_in }`. `user` no trae `password`; el JWT dura `1h` y lleva `{ id, impersonated_by, is_impersonation: true }`. El resto de endpoints siguen leyendo `req.user.id` (el usuario destino).
+- `400` → `ID de usuario inválido` | `No puedes suplantarte a ti mismo`
+- `403` → `Se requiere rol de administrador` | `No se puede suplantar a un administrador`
+- `404` → `Usuario no encontrado`
+- Errores: JSON `{ message }`, salvo 401 sin token y 403 con error JWT serializado (texto plano). El front no revoca el JWT: al salir restaura su token original.
+
 ---
 
 ## Users — `/api/users`

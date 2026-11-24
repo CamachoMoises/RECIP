@@ -14,6 +14,8 @@ import './App.css';
 import Dashboard from './pages/dashboard';
 import ScrollToTop from './components/scrollTop';
 import NotFound from './pages/notFound';
+import ImpersonationBanner from './components/ImpersonationBanner';
+import ImpersonationBootstrap from './components/ImpersonationBootstrap';
 
 function AppLayout() {
 	const location = useLocation();
@@ -22,6 +24,8 @@ function AppLayout() {
 	if (isLogin) {
 		return (
 			<>
+				{/* Re-aplica la suplantación tras la rehidratación de PersistGate. */}
+				<ImpersonationBootstrap />
 				<ScrollToTop />
 				<Routes>
 					<Route path="/login" element={<Login />} />
@@ -32,6 +36,8 @@ function AppLayout() {
 
 	return (
 		<>
+			<ImpersonationBootstrap />
+			<ImpersonationBanner />
 			<NavBar />
 			<div className="flex flex-col gap-3">
 				<div className="content">

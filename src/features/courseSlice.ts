@@ -371,7 +371,9 @@ export const updateCourseStudent = createAsyncThunk<courseStudent, { course_id: 
             const response = await axiosPutSlice(`api/courses/courseStudent/${courseData.course_id}`, courseData);
             return response;
         } catch (error: any) {
-            return rejectWithValue(error.message);
+            return rejectWithValue(
+                backendErrorMessage(error, 'Error al actualizar la matrícula'),
+            );
         }
     }
 );
@@ -606,7 +608,7 @@ const courseSlice = createSlice({
                 state.courseStudent = newCourseStudent;
             })
             .addCase(createCourseStudent.rejected, (state, action) => {
-                state.status = 'failed';
+                state.status = 'succeeded';
                 state.error = action.payload as string;
             })
 
@@ -743,18 +745,17 @@ const courseSlice = createSlice({
                 state.error = action.payload as string;
             })
 
-            // Reducers para la acción updateCourse
-            .addCase(updateCourseStudent.pending, (state) => {
-                state.status = 'loading';
+            // Reducers para la acción updateCourseStudent (autosave inline en
+            // la pantalla de horarios: no tocar `status` global o la página
+            // colapsa en LoadingPage/ErrorPage ante un 409 de rol inactivo).
+            .addCase(updateCourseStudent.pending, () => {
+                // sin cambio de status global
             })
             .addCase(updateCourseStudent.fulfilled, (state, action: PayloadAction<courseStudent>) => {
-                const editedCourse = action.payload;
                 state.status = 'succeeded';
-                state.courseStudent = editedCourse
-
+                state.courseStudent = action.payload;
             })
             .addCase(updateCourseStudent.rejected, (state, action) => {
-                state.status = 'failed';
                 state.error = action.payload as string;
             })
 

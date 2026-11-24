@@ -5,7 +5,7 @@ Aviation training management system (Registro de Evaluación, Capacitación e In
 ## Quick Start
 
 ```bash
-npm run dev      # Vite dev server
+npm run dev      # Vite dev server → http://localhost:5200 (ver vite.config.ts)
 npm run build    # TypeScript check + Vite build
 npm run lint     # ESLint
 ```
@@ -231,5 +231,16 @@ La pantalla se partió en una capa `src/pages/dashboard/test/exam/` porque el ob
 - `generalAssessment.tsx` (`/dashboard/assessment`) y `generalTest.tsx` (`/dashboard/test`) usan paginación propia: `active` local que arranca en 1, piden siempre `currentPage: 1` al montar y usan `fixedPageSize = 10`. Antes leían `course.currentPage`/`course.pageSize`, así que entrar desde la página 3 de `/dashboard/courses` pedía la página 3 de evaluaciones/exámenes (y heredaba el `pageSize` 5 de cursos).
 - `generalCourses.tsx` y `StudentCourses.tsx` ya piden página 1 al montar (`fetchWithFilter(1)`); su `useEffect(() => setActive(currentPage))` solo sincroniza el indicador con la respuesta (en cursos además resetea el indicador al cambiar de filtro).
 - Consecuencia intencional: la posición de página no se recuerda al cambiar de pantalla (cada una arranca en 1). Para recordarla por pantalla habría que separar el estado por feature; no reutilizar `course.currentPage`.
+
+## Suplantación de usuarios (impersonate)
+
+- Entrada: botón «Suplantar» en `usersTable.tsx`, **solo** si `auth.user.is_superuser === true` (se oculta para uno mismo y para otros admins; usuarios inactivos sí se pueden suplantar). Confirmación en un `Dialog` hermano del modal de usuario.
+- `impersonateUser(id)` → `POST /auth/impersonate/:user_id` con el token del admin, sin body y **sin contraseña**. El thunk guarda la sesión original antes de sobreescribir nada.
+- `auth.token`/`auth.user` pasan a ser el usuario destino (JWT de 1 h). `auth.impersonation` guarda `{ token, user, originalToken, originalUser, targetId, adminId, targetName, expiresIn, expiresAt, expired }`.
+- **El admin nunca se pierde**: `store.tsx` tiene un transform de redux-persist que, mientras hay suplantación, sigue escribiendo `token`/`user` originales en localStorage y no persiste `auth.impersonation`. El estado de suplantación se espeja en **sessionStorage** (`utils/impersonationSession.ts`) y `ImpersonationBootstrap` lo re-aplica tras la rehidratación. Al cerrar el navegador muere la suplantación y queda la sesión admin.
+- `ImpersonationBanner` (montado en `App.tsx`) muestra «Estás viendo como X · 1 h» y el botón «Salir de la suplantación» → `exitImpersonation()` restaura token/user originales y hace `location.assign('/dashboard')` para invalidar cachés que filtran por `user.id`. El backend **no revoca** el JWT temporal.
+- El interceptor de `services/axios.ts` **nunca hace logout durante la suplantación**: en 401 o 403 con error JWT marca `impersonation.expired` (el banner ofrece volver al admin) y no intenta `/auth/refresh`. Las validaciones del propio `impersonate` usan `skipAuthErrorHandling` para que un 403 no cierre la sesión del admin.
+- Durante la suplantación `auth.user.is_superuser` es false: `RouteGuard`/`PermissionsValidate` y las acciones de admin desaparecen solas; hay que salir para usarlas.
+- `PermissionsValidate` es un **hook** (`useSelector`): no llamarlo dentro de `map`/`filter` ni después de un `return` condicional. `pages/dashboard/icons.tsx` lee `auth.user` una vez con `useSelector` y usa la función pura `checkPermissions` para filtrar los íconos; si no, al suplantar a un usuario sin permisos de staff se saltan hooks y React tira `Rendered fewer hooks than expected`.
 
 

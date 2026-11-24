@@ -12,7 +12,7 @@ import {
 } from '@material-tailwind/react';
 import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, RootState } from '../store';
-import { logout } from '../features/authSlice';
+import { logoutSession } from '../features/authSlice';
 import toast from 'react-hot-toast';
 import { useLocation } from 'react-router-dom';
 import {
@@ -80,7 +80,7 @@ const NavBar = () => {
 	}, []);
 
 	const handleLogout = () => {
-		dispatch(logout());
+		dispatch(logoutSession());
 		toast.success('Sesión finalizada');
 		setOpenNav(false);
 	};

@@ -77,6 +77,7 @@ src/
 
 - **Permissions**: `PermissionsValidate(['staff', 'instructor', 'student', 'super_user'])` checks user roles before rendering UI
 - **Auth**: JWT token in Redux persist; redirect to `/login` if no token
+- **Impersonation** (admin only): `POST /auth/impersonate/:user_id` issues a 1 h JWT for the target user from `usersTable.tsx` ("Suplantar" + confirm dialog). Redux `auth.token`/`auth.user` become the target, but a redux-persist transform keeps the **admin** session in localStorage and the impersonation mirror lives in sessionStorage (`utils/impersonationSession.ts`, re-applied by `ImpersonationBootstrap`). `ImpersonationBanner` shows "Estás viendo como X · 1 h" and exits via `exitImpersonation()` + `location.assign('/dashboard')`; 401/403 while impersonating marks the session expired instead of logging out. See `AGENTS.md` → *Suplantación de usuarios*.
 - **API calls**: Via `axiosGetSlice`, `axiosPostSlice`, `axiosPutSlice` in `services/axios.ts` — auto-inject Bearer token, handle 403 by dispatching logout
 - **Theme**: Dark/light mode via `useTheme` hook, CSS variables in `global.css`
 - **Breadcrumbs**: `<PageTitle>` component with breadcrumb array, used in most dashboard pages
@@ -138,7 +139,7 @@ src/
 
 ## Scripts
 
-- `npm run dev` — Vite dev server
+- `npm run dev` — Vite dev server en `http://localhost:5200` (fijado en `vite.config.ts`; 5173 está en el rango de puertos excluidos de Windows 5090–5189)
 - `npm run build` — TypeScript check + Vite build
 - `npm run lint` — ESLint
 - `npm run preview` — Vite preview

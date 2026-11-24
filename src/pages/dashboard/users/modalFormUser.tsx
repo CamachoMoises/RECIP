@@ -8,11 +8,12 @@ import {
 	Option,
 	Select,
 	Switch,
+	Typography,
 } from '@material-tailwind/react';
 import 'react-phone-input-2/lib/style.css';
 import { user, userDocType } from '../../../types/utilities';
 import { Controller, SubmitHandler, useForm } from 'react-hook-form';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EyeIcon, EyeOff } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { AppDispatch } from '../../../store';
@@ -28,6 +29,8 @@ import PhoneInput, { CountryData } from 'react-phone-input-2';
 import countries from 'world-countries';
 import { getFlagEmoji } from '../../../services/utilities';
 import { axiosGetDefault } from '../../../services/axios';
+import toast from 'react-hot-toast';
+
 type Inputs = {
 	name: string;
 	doc_number: number;
@@ -40,6 +43,26 @@ type Inputs = {
 	country_name: string;
 	rank: string;
 };
+
+const MODULE_NAME = ['Usuario', 'Piloto / Participante', 'Instructor'] as const;
+
+const defaultCountry = { name: '', flag: '' };
+
+const buildDefaultValues = (userSelect: user | null): Inputs => ({
+	name: userSelect?.name ?? '',
+	doc_number: userSelect?.doc_number ?? ('' as unknown as number),
+	last_name: userSelect?.last_name ?? '',
+	phone: userSelect?.phone ?? '',
+	email: userSelect?.email ?? '',
+	country_name: userSelect?.country_name ?? '',
+	rank: userSelect?.rank ?? '',
+	password: '',
+	password2: '',
+	user_doc_type: userSelect?.user_doc_type?.id
+		? `${userSelect.user_doc_type.id}`
+		: '',
+});
+
 const ModalFormUser = ({
 	userSelect,
 	openNewUser,
@@ -55,569 +78,599 @@ const ModalFormUser = ({
 	module: number;
 	onSuccess?: () => void;
 }) => {
-	//NOTE - Module names: 0 USER, 1 STUDENT, 2 INSTRUCTOR
-	const moduleName = [
-		'Usuario',
-		'Piloto / Participante',
-		'Instructor',
-	];
+	const dispatch = useDispatch<AppDispatch>();
+	const isEditing = Boolean(userSelect);
+
 	const [countryInfo, setCountryInfo] = useState<{
 		name: string;
 		flag: string;
-	}>({
-		name: userSelect?.country_name ? userSelect.country_name : '',
-		flag: userSelect?.flag ? userSelect.flag : '',
-	});
+	}>(
+		userSelect?.country_name
+			? { name: userSelect.country_name, flag: userSelect.flag ?? '' }
+			: defaultCountry,
+	);
+	const [isActive, setIsActive] = useState(userSelect?.is_active ?? true);
+	const [isStaff, setIsStaff] = useState(userSelect?.is_staff ?? false);
+	const [isSuperuser, setIsSuperuser] = useState(
+		userSelect?.is_superuser ?? false,
+	);
+	const [passwordShown, setPasswordShown] = useState(false);
+	const [passwordConfShown, setPasswordConfShown] = useState(false);
+	const [isSaving, setIsSaving] = useState(false);
+
 	const countryOptions = countries.map((country) => ({
 		value: country.cca2.toLowerCase(),
-		label: `${getFlagEmoji(country.cca2.toLowerCase())} ${
-			country.name.common
-		}`,
+		label: `${getFlagEmoji(country.cca2.toLowerCase())} ${country.name.common}`,
 		name: country.name.common,
 	}));
+
 	const {
 		register,
 		handleSubmit,
 		watch,
 		control,
 		setValue,
+		reset,
 		formState: { errors },
 	} = useForm<Inputs>({
-		defaultValues: {
-			name: userSelect?.name,
-			doc_number: userSelect?.doc_number,
-			last_name: userSelect?.last_name,
-			phone: userSelect?.phone,
-			email: userSelect?.email,
-			country_name: userSelect?.country_name,
-			rank: userSelect?.rank ?? '',
-			password: '',
-			password2: '',
-			user_doc_type: userSelect?.user_doc_type?.id
-				? `${userSelect.user_doc_type.id}`
-				: '',
-		},
+		defaultValues: buildDefaultValues(userSelect),
 	});
-	const dispatch = useDispatch<AppDispatch>();
 
-	// const status = useSelector(
-	// 	(state: RootState) => state.users.status
-	// );
-	const password = useRef({});
+	const password = useRef('');
 	password.current = watch('password', '');
-	const newForm = userSelect ? false : true;
-	const [isActive, setIsActive] = useState(
-		userSelect ? userSelect?.is_active : true,
-	);
-	const [isStaff, setIsStaff] = useState(
-		userSelect ? userSelect?.is_staff : false,
-	);
-	const [isSuperuser, setIsSuperuser] = useState(
-		userSelect ? userSelect?.is_superuser : false,
-	);
-	const [passwordShown, setPasswordShown] = useState(false);
-	const togglePasswordVisiblity = () => {
-		setPasswordShown((cur) => !cur);
-		setTimeout(() => {
-			setPasswordShown(false);
-		}, 1000);
-	};
-	const [passwordConfShown, setPasswordConfShown] = useState(false);
-	const togglePasswordConfVisiblity = () => {
-		setPasswordConfShown((cur) => !cur);
-		setTimeout(() => {
-			setPasswordConfShown(false);
-		}, 1000);
-	};
+
+	// El modal se reutiliza para crear/editar distintos usuarios: resetear al abrir.
+	useEffect(() => {
+		if (!openNewUser) return;
+		reset(buildDefaultValues(userSelect));
+		setCountryInfo(
+			userSelect?.country_name
+				? {
+						name: userSelect.country_name,
+						flag: userSelect.flag ?? '',
+					}
+				: defaultCountry,
+		);
+		setIsActive(userSelect?.is_active ?? true);
+		setIsStaff(userSelect?.is_staff ?? false);
+		setIsSuperuser(userSelect?.is_superuser ?? false);
+		setPasswordShown(false);
+		setPasswordConfShown(false);
+	}, [openNewUser, userSelect, reset]);
 
 	const validateUserEmail = async (value: string) => {
 		const response = await axiosGetDefault(
 			`api/users/userEmailValidate/${value}`,
 		);
-		const respData: boolean = response?.resp.exist;
-		return respData;
+		return Boolean(response?.resp?.exist);
+	};
+
+	const close = () => {
+		if (isSaving) return;
+		handleOpen(null);
 	};
 
 	const onSubmit: SubmitHandler<Inputs> = async (data) => {
-		if (data.user_doc_type) {
-			const req: user = {
-				uuid: userSelect?.uuid ? userSelect.uuid : null,
-				id: userSelect?.id ? userSelect.id : null,
-				user_doc_type_id: parseInt(data.user_doc_type),
-				name: data.name,
-				doc_number: data.doc_number,
-				last_name: data.last_name,
-				phone: data.phone,
-				country_name: data.country_name,
-				flag: countryInfo.flag,
-				email: data.email,
-				is_active: isActive,
-				is_staff: isStaff,
-				is_superuser: isSuperuser,
-				rank: data.rank ? data.rank : null,
-				password: data.password,
-			};
+		if (!data.user_doc_type) return;
+		setIsSaving(true);
 
+		const req: user = {
+			uuid: userSelect?.uuid ?? null,
+			id: userSelect?.id ?? null,
+			user_doc_type_id: parseInt(data.user_doc_type, 10),
+			name: data.name.trim(),
+			doc_number: data.doc_number,
+			last_name: data.last_name.trim(),
+			phone: data.phone,
+			country_name: data.country_name,
+			flag: countryInfo.flag,
+			email: data.email.trim(),
+			is_active: isActive,
+			is_staff: isStaff,
+			is_superuser: isSuperuser,
+			rank: data.rank?.trim() ? data.rank.trim() : null,
+			password: data.password,
+		};
+
+		try {
 			if (userSelect) {
 				await dispatch(
 					updateUser({ user: req, newPassword: data.password }),
-				);
-				if (onSuccess) onSuccess();
-			} else {
-				const user = await dispatch(createUser(req)).unwrap();
-				switch (module) {
-					case 1:
-						await dispatch(userStudent(user.id ? user.id : -1));
-						await dispatch(fetchStudents());
-						break;
-					case 2:
-						await dispatch(userInstructor(user.id ? user.id : -1));
-						await dispatch(fetchInstructors());
-
-						break;
-					default:
-						break;
-				}
-				if (onSuccess) onSuccess();
+				).unwrap();
+				toast.success('Usuario actualizado');
+				onSuccess?.();
+				handleOpen(null);
+				return;
 			}
-			handleOpen();
+
+			const created = await dispatch(createUser(req)).unwrap();
+			if (module === 1 && created.id != null) {
+				await dispatch(userStudent(created.id)).unwrap();
+				await dispatch(fetchStudents());
+			}
+			if (module === 2 && created.id != null) {
+				await dispatch(userInstructor(created.id)).unwrap();
+				await dispatch(fetchInstructors());
+			}
+			toast.success(`${MODULE_NAME[module] ?? 'Usuario'} creado`);
+			onSuccess?.();
+			handleOpen(null);
+		} catch (error) {
+			toast.error(
+				typeof error === 'string'
+					? error
+					: isEditing
+						? 'No se pudo actualizar el usuario'
+						: 'No se pudo crear el usuario',
+			);
+		} finally {
+			setIsSaving(false);
 		}
 	};
+
 	return (
 		<Dialog
 			placeholder={undefined}
 			onPointerEnterCapture={undefined}
 			onPointerLeaveCapture={undefined}
 			open={openNewUser}
-			handler={handleOpen}
+			handler={close}
 			size="xl"
+			className="overflow-hidden"
 		>
-			<form onSubmit={handleSubmit(onSubmit)}>
+			<form onSubmit={handleSubmit(onSubmit)} className="flex max-h-[90vh] flex-col">
 				<DialogHeader
 					placeholder={undefined}
 					onPointerEnterCapture={undefined}
 					onPointerLeaveCapture={undefined}
+					className="flex-col items-start gap-1 border-b border-blue-gray-100"
 				>
-					{userSelect
-						? `Editar a ${userSelect.name} ${userSelect.last_name}`
-						: `Nuevo ${moduleName[module]}`}
-				</DialogHeader>
-				<DialogBody
-					placeholder={undefined}
-					onPointerEnterCapture={undefined}
-					onPointerLeaveCapture={undefined}
-				>
-					<div className="container mx-auto p-3">
-						<div className="flex flex-col lg:grid lg:grid-cols-4 gap-4">
-							<div className="">
-								<Input
-									onPointerEnterCapture={undefined}
-									onPointerLeaveCapture={undefined}
-									type="text"
-									label="Nombre"
-									placeholder="Nombre"
-									maxLength={20}
-									className="bg-slate-400 rounded-md p-2 w-full mb-2 block text-slate-900"
-									crossOrigin={undefined}
-									{...register('name', {
-										required: {
-											value: true,
-											message: 'El nombre es requerido',
-										},
-									})}
-									aria-invalid={errors.name ? 'true' : 'false'}
-								/>
-								{errors.name && (
-									<span className="text-red-500 text-sm/[8px] py-2">
-										{errors.name.message}
-									</span>
-								)}
-							</div>
-							<div className="">
-								<Input
-									onPointerEnterCapture={undefined}
-									onPointerLeaveCapture={undefined}
-									type="text"
-									label="Apellido"
-									maxLength={20}
-									placeholder="Apellido"
-									className="bg-slate-400 rounded-md p-2 w-full mb-2 block text-slate-900"
-									crossOrigin={undefined}
-									{...register('last_name', {
-										required: {
-											value: true,
-											message: 'El apellido es requerido',
-										},
-									})}
-								/>
-								{errors.last_name && (
-									<span className="text-red-500 text-sm/[8px] py-2">
-										{errors.last_name.message}
-									</span>
-								)}
-							</div>
-
-							<div className="">
-								<Input
-									onPointerEnterCapture={undefined}
-									onPointerLeaveCapture={undefined}
-									type="text"
-									label="Rango"
-									maxLength={30}
-									placeholder="Rango"
-									className="bg-slate-400 rounded-md p-2 w-full mb-2 block text-slate-900"
-									crossOrigin={undefined}
-									{...register('rank')}
-								/>
-							</div>
-
-							<div>
-								<Controller
-									name="country_name"
-									control={control}
-									rules={{
-										required:
-											'Seleccionar la nacionalidad es obligatorio',
-									}}
-									render={({ field }) => (
-										<Select
-											label="Seleccionar Nacionalidad"
-											onPointerEnterCapture={undefined}
-											onPointerLeaveCapture={undefined}
-											{...field}
-											placeholder="Selecciona tu nacionalidad"
-										>
-											{countryOptions.map((country) => (
-												<Option
-													key={country.value}
-													value={country.name}
-												>
-													{country.label}
-												</Option>
-											))}
-										</Select>
-									)}
-								/>
-								{errors.country_name && (
-									<p className="text-red-500 text-sm mt-1">
-										{errors.country_name.message}
-									</p>
-								)}
-							</div>
-							<div>
-								<Controller
-									name="phone"
-									control={control}
-									rules={{
-										required: 'El número de teléfono es obligatorio',
-									}}
-									render={({ field }) => (
-										<PhoneInput
-											{...field}
-											country={'ve'}
-											inputStyle={{
-												width: '100%',
-												paddingLeft: '3rem',
-												height: '2.5rem',
-												borderRadius: '0.5rem',
-												borderColor: errors.phone ? 'red' : '#b0bec5',
-											}}
-											dropdownStyle={{
-												borderRadius: '0.5rem',
-											}}
-											onChange={(value, countryData: CountryData) => {
-												field.onChange(value);
-
-												setValue('phone', value);
-												setCountryInfo({
-													name: countryData.name,
-													flag: getFlagEmoji(countryData.countryCode),
-												});
-											}}
-										/>
-									)}
-								/>
-								{errors.phone && (
-									<p className="text-red-500 text-sm mt-1">
-										{errors.phone.message}
-									</p>
-								)}
-							</div>
-							{/* Información del país */}
-
-							<div className="">
-								<Controller
-									name="user_doc_type"
-									control={control}
-									rules={{
-										required: true,
-									}}
-									render={({ field }) => (
-										<Select
-											placeholder={undefined}
-											onPointerEnterCapture={undefined}
-											onPointerLeaveCapture={undefined}
-											{...field}
-											label="Seleccionar tipo de documento"
-										>
-											{userDocTypes.map((userDocType) => (
-												<Option
-													key={userDocType.id}
-													value={`${userDocType.id}`}
-												>
-													{userDocType.name}
-												</Option>
-											))}
-										</Select>
-									)}
-								/>
-								{errors.user_doc_type && (
-									<span className="text-red-500">
-										El tipo de documento es requerido
-									</span>
-								)}
-							</div>
-							<div className="">
-								<Input
-									onPointerEnterCapture={undefined}
-									onPointerLeaveCapture={undefined}
-									type="text"
-									label="Cedula"
-									maxLength={20}
-									placeholder="Cedula"
-									className="bg-slate-400 rounded-md p-2 w-full mb-2 block text-slate-900"
-									crossOrigin={undefined}
-									{...register('doc_number', {
-										required: {
-											value: true,
-											message: 'La cedula es requerida',
-										},
-									})}
-								/>
-								{errors.doc_number && (
-									<span className="text-red-500 text-sm/[8px] py-2">
-										{errors.doc_number.message}
-									</span>
-								)}
-							</div>
-							<div className="col-span-3">
-								<Input
-									onPointerEnterCapture={undefined}
-									onPointerLeaveCapture={undefined}
-									type="email"
-									label="Email"
-									placeholder="Email"
-									maxLength={254}
-									className="bg-slate-400 rounded-md p-2 w-full mb-2 block text-slate-900"
-									crossOrigin={undefined}
-									{...register('email', {
-										required: {
-											value: true,
-											message: 'El email de usuario es requerido',
-										},
-										validate: async (value: string) => {
-											let res;
-											if (!newForm && userSelect?.email === value) {
-												res = false;
-											} else {
-												res = await validateUserEmail(value);
-											}
-											return !res || 'Ya existe el usuario';
-										},
-									})}
-								/>
-								{errors.email && (
-									<span className="text-red-500 text-sm/[8px] py-2">
-										{errors.email.message}
-									</span>
-								)}
-							</div>
-							<div className="">
-								<Input
-									onPointerEnterCapture={undefined}
-									onPointerLeaveCapture={undefined}
-									label="Contraseña"
-									placeholder="Contraseña"
-									maxLength={20}
-									type={passwordShown ? 'text' : 'password'}
-									icon={
-										<i onClick={togglePasswordVisiblity}>
-											{passwordShown ? (
-												<EyeIcon className="h-5 w-5" />
-											) : (
-												<EyeOff className="h-5 w-5" />
-											)}
-										</i>
-									}
-									className="bg-slate-400 rounded-md p-2 w-full mb-2 block text-slate-900"
-									crossOrigin={undefined}
-									{...register('password', {
-										required: {
-											value: newForm,
-											message:
-												'La contraseña de usuario es requerida',
-										},
-									})}
-								/>
-								{errors.password && (
-									<span className="text-red-500 text-sm/[8px] py-2">
-										{errors.password.message}
-									</span>
-								)}
-							</div>
-							<div className="">
-								<Input
-									onPointerEnterCapture={undefined}
-									onPointerLeaveCapture={undefined}
-									label="Confirmar Contraseña"
-									placeholder="Contraseña"
-									maxLength={20}
-									type={passwordConfShown ? 'text' : 'password'}
-									icon={
-										<i onClick={togglePasswordConfVisiblity}>
-											{passwordConfShown ? (
-												<EyeIcon className="h-5 w-5" />
-											) : (
-												<EyeOff className="h-5 w-5" />
-											)}
-										</i>
-									}
-									className="bg-slate-400 rounded-md p-2 w-full mb-2 block text-slate-900"
-									crossOrigin={undefined}
-									{...register('password2', {
-										validate: (value: any) => {
-											if (value !== password.current) {
-												return 'Las contraseñas no coinciden';
-											}
-											if (value.length <= 7 && value.length !== 0) {
-												return 'La contraseña es muy corta';
-											}
-											return true;
-										},
-									})}
-								/>
-								{errors.password2 && (
-									<span className="text-red-500 text-sm/[8px] py-2">
-										{errors.password2.message}
-									</span>
-								)}
-							</div>
-						</div>
-						{/* <code>{JSON.stringify(errors)}</code> */}
-						{module === 0 && (
-							<div className="flex flex-row gap-3 py-3">
-								<div className="basis-1/2">
-									<div className="flex flex-row gap-5">
-										<div>
-											<label
-												htmlFor="Nombre"
-												className="text-sx text-black"
-											>
-												Activo
-											</label>
-											<br />
-											<Switch
-												className="h-full w-full checked:bg-[#134475]"
-												containerProps={{
-													className: 'w-11 h-6',
-												}}
-												circleProps={{
-													className:
-														'before:hidden left-0.5 border-none',
-												}}
-												defaultChecked={userSelect ? isActive : true}
-												onChange={() => {
-													setIsActive(!isActive);
-												}}
-												crossOrigin={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											/>
-										</div>
-										<div>
-											<label
-												htmlFor="Nombre"
-												className="text-sx text-black"
-											>
-												Staff
-											</label>{' '}
-											<br />
-											<Switch
-												className="h-full w-full checked:bg-[#134475]"
-												containerProps={{
-													className: 'w-11 h-6',
-												}}
-												circleProps={{
-													className:
-														'before:hidden left-0.5 border-none',
-												}}
-												defaultChecked={isStaff}
-												onChange={() => {
-													setIsStaff(!isStaff);
-												}}
-												crossOrigin={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											/>
-										</div>
-										<div>
-											<label
-												htmlFor="Nombre"
-												className="text-sx text-black"
-											>
-												Super Usuario
-											</label>{' '}
-											<br />
-											<Switch
-												className="h-full w-full checked:bg-[#134475]"
-												containerProps={{
-													className: 'w-11 h-6',
-												}}
-												circleProps={{
-													className:
-														'before:hidden left-0.5 border-none',
-												}}
-												defaultChecked={isSuperuser}
-												onChange={() => {
-													setIsSuperuser(!isSuperuser);
-												}}
-												crossOrigin={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											/>
-										</div>
-									</div>
-								</div>
-								<div className="basis-1/2"></div>
-							</div>
-						)}
-					</div>
-				</DialogBody>
-				<DialogFooter
-					placeholder={undefined}
-					onPointerEnterCapture={undefined}
-					onPointerLeaveCapture={undefined}
-				>
-					<Button
-						variant="text"
-						color="red"
-						onClick={() => {
-							handleOpen(null);
-						}}
-						className="mr-1"
+					<Typography
+						variant="h5"
+						color="blue-gray"
 						placeholder={undefined}
 						onPointerEnterCapture={undefined}
 						onPointerLeaveCapture={undefined}
 					>
-						<span>Cancelar</span>
-					</Button>
-					<Button onPointerEnterCapture={undefined} onPointerLeaveCapture={undefined}
-						variant="gradient"
-						color="green"
-						type="submit"
+						{isEditing
+							? `Editar ${MODULE_NAME[module] ?? 'usuario'}`
+							: `Nuevo ${MODULE_NAME[module] ?? 'usuario'}`}
+					</Typography>
+					<Typography
+						variant="small"
+						color="gray"
+						className="font-normal"
 						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
 					>
-						<span>{userSelect ? 'Actualizar' : 'Crear'}</span>
+						{isEditing
+							? `${userSelect?.name ?? ''} ${userSelect?.last_name ?? ''}`.trim()
+							: 'Completa los datos para registrar el usuario en el sistema.'}
+					</Typography>
+				</DialogHeader>
+
+				<DialogBody
+					placeholder={undefined}
+					onPointerEnterCapture={undefined}
+					onPointerLeaveCapture={undefined}
+					className="overflow-y-auto p-4 md:p-6"
+				>
+					<div className="space-y-6">
+						<section>
+							<Typography
+								variant="small"
+								color="blue-gray"
+								className="mb-3 font-semibold uppercase tracking-wide opacity-70"
+								placeholder={undefined}
+								onPointerEnterCapture={undefined}
+								onPointerLeaveCapture={undefined}
+							>
+								Datos personales
+							</Typography>
+							<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+								<div>
+									<Input
+										onPointerEnterCapture={undefined}
+										onPointerLeaveCapture={undefined}
+										label="Nombre"
+										maxLength={20}
+										crossOrigin={undefined}
+										{...register('name', {
+											required: 'El nombre es requerido',
+										})}
+										error={!!errors.name}
+									/>
+									{errors.name && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.name.message}
+										</p>
+									)}
+								</div>
+								<div>
+									<Input
+										onPointerEnterCapture={undefined}
+										onPointerLeaveCapture={undefined}
+										label="Apellido"
+										maxLength={20}
+										crossOrigin={undefined}
+										{...register('last_name', {
+											required: 'El apellido es requerido',
+										})}
+										error={!!errors.last_name}
+									/>
+									{errors.last_name && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.last_name.message}
+										</p>
+									)}
+								</div>
+								<div>
+									<Input
+										onPointerEnterCapture={undefined}
+										onPointerLeaveCapture={undefined}
+										label="Rango (opcional)"
+										maxLength={30}
+										crossOrigin={undefined}
+										{...register('rank')}
+									/>
+								</div>
+								<div>
+									<Controller
+										name="country_name"
+										control={control}
+										rules={{ required: 'La nacionalidad es obligatoria' }}
+										render={({ field }) => (
+											<Select
+												label="Nacionalidad"
+												onPointerEnterCapture={undefined}
+												onPointerLeaveCapture={undefined}
+												{...field}
+												placeholder={undefined}
+												error={!!errors.country_name}
+											>
+												{countryOptions.map((country) => (
+													<Option key={country.value} value={country.name}>
+														{country.label}
+													</Option>
+												))}
+											</Select>
+										)}
+									/>
+									{errors.country_name && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.country_name.message}
+										</p>
+									)}
+								</div>
+							</div>
+						</section>
+
+						<section>
+							<Typography
+								variant="small"
+								color="blue-gray"
+								className="mb-3 font-semibold uppercase tracking-wide opacity-70"
+								placeholder={undefined}
+								onPointerEnterCapture={undefined}
+								onPointerLeaveCapture={undefined}
+							>
+								Documento y contacto
+							</Typography>
+							<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+								<div>
+									<Controller
+										name="user_doc_type"
+										control={control}
+										rules={{ required: 'El tipo de documento es requerido' }}
+										render={({ field }) => (
+											<Select
+												placeholder={undefined}
+												onPointerEnterCapture={undefined}
+												onPointerLeaveCapture={undefined}
+												{...field}
+												label="Tipo de documento"
+												error={!!errors.user_doc_type}
+											>
+												{userDocTypes.map((docType) => (
+													<Option key={docType.id} value={`${docType.id}`}>
+														{docType.name}
+													</Option>
+												))}
+											</Select>
+										)}
+									/>
+									{errors.user_doc_type && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.user_doc_type.message}
+										</p>
+									)}
+								</div>
+								<div>
+									<Input
+										onPointerEnterCapture={undefined}
+										onPointerLeaveCapture={undefined}
+										label="Número de documento"
+										maxLength={20}
+										crossOrigin={undefined}
+										{...register('doc_number', {
+											required: 'El número de documento es requerido',
+										})}
+										error={!!errors.doc_number}
+									/>
+									{errors.doc_number && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.doc_number.message}
+										</p>
+									)}
+								</div>
+								<div className="md:col-span-2">
+									<Controller
+										name="phone"
+										control={control}
+										rules={{ required: 'El número de teléfono es obligatorio' }}
+										render={({ field }) => (
+											<PhoneInput
+												{...field}
+												country={'ve'}
+												inputStyle={{
+													width: '100%',
+													paddingLeft: '3rem',
+													height: '2.625rem',
+													borderRadius: '0.5rem',
+													borderColor: errors.phone ? '#f44336' : '#b0bec5',
+												}}
+												dropdownStyle={{ borderRadius: '0.5rem' }}
+												onChange={(value, countryData: CountryData) => {
+													field.onChange(value);
+													setValue('phone', value);
+													setCountryInfo({
+														name: countryData.name,
+														flag: getFlagEmoji(countryData.countryCode),
+													});
+												}}
+											/>
+										)}
+									/>
+									{errors.phone && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.phone.message}
+										</p>
+									)}
+								</div>
+								<div className="md:col-span-2 xl:col-span-4">
+									<Input
+										onPointerEnterCapture={undefined}
+										onPointerLeaveCapture={undefined}
+										type="email"
+										label="Correo electrónico"
+										maxLength={254}
+										crossOrigin={undefined}
+										{...register('email', {
+											required: 'El correo electrónico es requerido',
+											validate: async (value: string) => {
+												if (isEditing && userSelect?.email === value) {
+													return true;
+												}
+												const exists = await validateUserEmail(value);
+												return !exists || 'Ya existe un usuario con este correo';
+											},
+										})}
+										error={!!errors.email}
+									/>
+									{errors.email && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.email.message}
+										</p>
+									)}
+								</div>
+							</div>
+						</section>
+
+						<section>
+							<Typography
+								variant="small"
+								color="blue-gray"
+								className="mb-1 font-semibold uppercase tracking-wide opacity-70"
+								placeholder={undefined}
+								onPointerEnterCapture={undefined}
+								onPointerLeaveCapture={undefined}
+							>
+								Acceso
+							</Typography>
+							<Typography
+								variant="small"
+								color="gray"
+								className="mb-3 text-xs"
+								placeholder={undefined}
+								onPointerEnterCapture={undefined}
+								onPointerLeaveCapture={undefined}
+							>
+								{isEditing
+									? 'Deja la contraseña en blanco si no deseas cambiarla.'
+									: 'Define una contraseña para el nuevo usuario.'}
+							</Typography>
+							<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+								<div>
+									<Input
+										onPointerEnterCapture={undefined}
+										onPointerLeaveCapture={undefined}
+										label="Contraseña"
+										maxLength={20}
+										type={passwordShown ? 'text' : 'password'}
+										icon={
+											<button
+												type="button"
+												onClick={() => setPasswordShown((cur) => !cur)}
+												className="text-blue-gray-400 hover:text-blue-gray-700"
+												aria-label={
+													passwordShown
+														? 'Ocultar contraseña'
+														: 'Mostrar contraseña'
+												}
+											>
+												{passwordShown ? (
+													<EyeIcon className="h-4 w-4" />
+												) : (
+													<EyeOff className="h-4 w-4" />
+												)}
+											</button>
+										}
+										crossOrigin={undefined}
+										{...register('password', {
+											required: !isEditing
+												? 'La contraseña es requerida'
+												: false,
+										})}
+										error={!!errors.password}
+									/>
+									{errors.password && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.password.message}
+										</p>
+									)}
+								</div>
+								<div>
+									<Input
+										onPointerEnterCapture={undefined}
+										onPointerLeaveCapture={undefined}
+										label="Confirmar contraseña"
+										maxLength={20}
+										type={passwordConfShown ? 'text' : 'password'}
+										icon={
+											<button
+												type="button"
+												onClick={() => setPasswordConfShown((cur) => !cur)}
+												className="text-blue-gray-400 hover:text-blue-gray-700"
+												aria-label={
+													passwordConfShown
+														? 'Ocultar confirmación'
+														: 'Mostrar confirmación'
+												}
+											>
+												{passwordConfShown ? (
+													<EyeIcon className="h-4 w-4" />
+												) : (
+													<EyeOff className="h-4 w-4" />
+												)}
+											</button>
+										}
+										crossOrigin={undefined}
+										{...register('password2', {
+											validate: (value) => {
+												if (value !== password.current) {
+													return 'Las contraseñas no coinciden';
+												}
+												if (value.length > 0 && value.length < 8) {
+													return 'La contraseña debe tener al menos 8 caracteres';
+												}
+												return true;
+											},
+										})}
+										error={!!errors.password2}
+									/>
+									{errors.password2 && (
+										<p className="mt-1 text-xs text-red-500">
+											{errors.password2.message}
+										</p>
+									)}
+								</div>
+							</div>
+						</section>
+
+						{module === 0 && (
+							<section>
+								<Typography
+									variant="small"
+									color="blue-gray"
+									className="mb-3 font-semibold uppercase tracking-wide opacity-70"
+									placeholder={undefined}
+									onPointerEnterCapture={undefined}
+									onPointerLeaveCapture={undefined}
+								>
+									Permisos y estado
+								</Typography>
+								<div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+									{[
+										{
+											label: 'Activo',
+											description: 'Puede ingresar al sistema',
+											value: isActive,
+											onChange: () => setIsActive((v) => !v),
+										},
+										{
+											label: 'Staff',
+											description: 'Acceso a funciones administrativas',
+											value: isStaff,
+											onChange: () => setIsStaff((v) => !v),
+										},
+										{
+											label: 'Superusuario',
+											description: 'Control total del sistema',
+											value: isSuperuser,
+											onChange: () => setIsSuperuser((v) => !v),
+										},
+									].map((item) => (
+										<label
+											key={item.label}
+											className="flex items-start justify-between gap-3 rounded-lg border border-blue-gray-100 p-3"
+										>
+											<div>
+												<p className="text-sm font-medium text-blue-gray-800">
+													{item.label}
+												</p>
+												<p className="text-xs text-blue-gray-400">
+													{item.description}
+												</p>
+											</div>
+											<Switch
+												className="h-full w-full checked:bg-[#134475]"
+												containerProps={{ className: 'w-11 h-6 shrink-0' }}
+												circleProps={{
+													className: 'before:hidden left-0.5 border-none',
+												}}
+												checked={item.value}
+												onChange={item.onChange}
+												crossOrigin={undefined}
+												onPointerEnterCapture={undefined}
+												onPointerLeaveCapture={undefined}
+											/>
+										</label>
+									))}
+								</div>
+							</section>
+						)}
+					</div>
+				</DialogBody>
+
+				<DialogFooter
+					placeholder={undefined}
+					onPointerEnterCapture={undefined}
+					onPointerLeaveCapture={undefined}
+					className="gap-2 border-t border-blue-gray-100"
+				>
+					<Button
+						variant="text"
+						color="blue-gray"
+						onClick={close}
+						disabled={isSaving}
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						Cancelar
+					</Button>
+					<Button
+						variant="gradient"
+						color="blue"
+						type="submit"
+						loading={isSaving}
+						disabled={isSaving}
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						{isEditing ? 'Guardar cambios' : 'Crear usuario'}
 					</Button>
 				</DialogFooter>
 			</form>

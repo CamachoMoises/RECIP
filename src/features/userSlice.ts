@@ -90,11 +90,12 @@ export const fetchSearchedStudent = createAsyncThunk<searchedStudentItem[], stri
 	}
 );
 
-export const disableRole = createAsyncThunk<void, { user_id: number; role: string }>(
+export const disableRole = createAsyncThunk<user, { user_id: number; role: string }>(
 	'user/disableRole',
 	async ({ user_id, role }, { rejectWithValue }) => {
 		try {
-			await axiosPutSlice('api/users/disable-role', { user_id, role });
+			const response = await axiosPutSlice('api/users/disable-role', { user_id, role });
+			return response;
 		} catch (error: any) {
 			return rejectWithValue(error.message);
 		}
@@ -357,6 +358,15 @@ const userSlice = createSlice({
 			.addCase(userInstructor.rejected, (state, action) => {
 				state.status = 'failed';
 				state.error = action.payload as string;
+			})
+			// Reducers para la acción disableRole (desactiva rol, no borra histórico)
+			.addCase(disableRole.fulfilled, (state, action: PayloadAction<user>) => {
+				const index = state.usersList.findIndex(
+					(user) => user.id === action.payload.id,
+				);
+				if (index !== -1) {
+					state.usersList[index] = action.payload;
+				}
 			})
 
 			// Reducers para suggestions

@@ -270,19 +270,27 @@ const NewCourseStudentSchedule = () => {
 			const rawDate = dateInputRef.current?.value;
 			const validDate =
 				rawDate && moment(rawDate).isValid() ? rawDate : undefined;
-			dispatch(
-				updateCourseStudent({
-					course_id: course.courseSelected.id,
-					course_student_id: course.courseStudent.id,
-					date: validDate,
-					student_id: studentSelectRef.current?.student?.id,
-					typeTrip: typeTripRef.current,
-					license: licenseRef.current,
-					regulation: regulationRef.current,
-					instructorCode: instructorCodeRef.current,
-					client: clientRef.current,
-				}),
-			);
+			try {
+				await dispatch(
+					updateCourseStudent({
+						course_id: course.courseSelected.id,
+						course_student_id: course.courseStudent.id,
+						date: validDate,
+						student_id: studentSelectRef.current?.student?.id,
+						typeTrip: typeTripRef.current,
+						license: licenseRef.current,
+						regulation: regulationRef.current,
+						instructorCode: instructorCodeRef.current,
+						client: clientRef.current,
+					}),
+				).unwrap();
+			} catch (error) {
+				toast.error(
+					typeof error === 'string'
+						? error
+						: 'Error al actualizar la matrícula',
+				);
+			}
 		}
 	};
 

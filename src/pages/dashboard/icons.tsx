@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { PermissionsValidate } from '../../services/permissionsValidate';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../store';
+import { checkPermissions } from '../../services/permissionsValidate';
 import SuggestionDialog from './suggestions/SuggestionDialog';
 import '../../styles/global.css';
 
@@ -140,6 +142,12 @@ const sections: { label: string; items: IconItem[] }[] = [
 const Icons = () => {
 	const navigate = useNavigate();
 	const [suggestionOpen, setSuggestionOpen] = useState(false);
+	// `PermissionsValidate` es un hook: llamarlo dentro de los map/filter de
+	// abajo cambiaba la cantidad de hooks cuando el usuario suplantado no veía
+	// alguna sección. Se lee una vez y se usa la función pura `checkPermissions`.
+	const user = useSelector((state: RootState) => state.auth.user);
+	const hasPermission = (permissions: IconItem['permission']) =>
+		checkPermissions(user, permissions);
 
 	const handleClick = (item: IconItem) => {
 		if (item.id === 'suggestions') {
@@ -155,7 +163,7 @@ const Icons = () => {
 				<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
 					{sections.map((section) => {
 						const visibleItems = section.items.filter((item) =>
-							PermissionsValidate(item.permission),
+							hasPermission(item.permission),
 						);
 						if (visibleItems.length === 0) return null;
 						return (
@@ -172,7 +180,7 @@ const Icons = () => {
 								</p>
 								<div className="grid grid-cols-2 gap-3">
 									{section.items.map((item) => {
-										const isDisabled = !PermissionsValidate(
+										const isDisabled = !hasPermission(
 											item.permission,
 										);
 										const IconComponent = item.icon;

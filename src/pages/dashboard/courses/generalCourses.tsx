@@ -137,21 +137,29 @@ const GeneralCourses = () => {
 		fetchWithFilter(prevPage);
 	};
 	const handleNewCourseSchedule = async (course_id: number) => {
-		const CS = await dispatch(
-			createCourseStudent(course_id),
-		).unwrap();
-		await dispatch(
-			fetchSubjects({
-				course_id: CS.course_id ? CS.course_id : -1,
-				status: true,
-				is_schedulable: true,
-			}),
-		);
-		await dispatch(fetchCourse(CS.course_id ? CS.course_id : -1));
-		await dispatch(fetchInstructors({ status: true }));
-		await dispatch(fetchStudents({ status: true }));
-		await dispatch(fetchSchedule(CS.id ? CS.id : -1));
-		navigate(`../new_course/${CS.id}/${CS.course_id}`);
+		try {
+			const CS = await dispatch(
+				createCourseStudent(course_id),
+			).unwrap();
+			await dispatch(
+				fetchSubjects({
+					course_id: CS.course_id ? CS.course_id : -1,
+					status: true,
+					is_schedulable: true,
+				}),
+			);
+			await dispatch(fetchCourse(CS.course_id ? CS.course_id : -1));
+			await dispatch(fetchInstructors({ status: true }));
+			await dispatch(fetchStudents({ status: true }));
+			await dispatch(fetchSchedule(CS.id ? CS.id : -1));
+			navigate(`../new_course/${CS.id}/${CS.course_id}`);
+		} catch (error) {
+			toast.error(
+				typeof error === 'string'
+					? error
+					: 'Error al matricular en el curso',
+			);
+		}
 	};
 	const navigateCourseStudent = async (CS: courseStudent) => {
 		await dispatch(

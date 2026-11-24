@@ -788,11 +788,36 @@ export interface testState {
     totalItems: number;
 }
 
+// Sesión temporal creada por POST /auth/impersonate/:user_id.
+// `originalToken`/`originalUser` son la sesión del administrador y nunca se
+// sobreescriben: permiten volver sin revocar el JWT suplantado.
+export interface impersonationSession {
+    token: string;
+    user: user;
+    originalToken: string;
+    originalUser: user | null;
+    targetId: number;
+    adminId: number | null;
+    targetName: string;
+    expiresIn: string;
+    expiresAt: number | null;
+    expired: boolean;
+}
+
+export interface impersonationResponse {
+    email: string;
+    user: user;
+    token: string;
+    impersonated_by: number;
+    expires_in: string;
+}
+
 export interface authState {
     status: 'idle' | 'loading' | 'succeeded' | 'failed';
     error: string | null;
     token: string | null | undefined,
     user?: user | null;
+    impersonation?: impersonationSession | null;
 }
 export interface assessmentState {
     status: 'idle' | 'loading' | 'succeeded' | 'failed';

@@ -150,6 +150,19 @@ body {
 		top: 0.25rem;
 	}
 
+	/* Banner de suplantación: corre el navbar fijo para no superponerlo. */
+	body.impersonating .navbar {
+		top: 2.75rem;
+	}
+
+	body.impersonating .navbar.scrolled {
+		top: 2.5rem;
+	}
+
+	body.impersonating .content {
+		padding-top: 2.5rem;
+	}
+
 	.navbar-content {
 		width: 100%;
 		background: rgba(15, 23, 42, 0.9);

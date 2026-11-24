@@ -1,9 +1,26 @@
 import axios, { AxiosRequestConfig } from 'axios';
 import { dataResponseTypeAxios } from '../types/utilities';
 import { store } from '../store';
-import { logout } from '../features/authSlice';
+import {
+	logout,
+	markImpersonationExpired,
+} from '../features/authSlice';
 
 const apiUrl = import.meta.env.VITE_REACT_APP_API_URL;
+
+/** Config extra para saltarse el manejo global de 401/403 (ej. validaciones del propio login/impersonate). */
+export type ApiRequestConfig = AxiosRequestConfig & {
+	skipAuthErrorHandling?: boolean;
+};
+
+/** 403 con error JWT serializado (token inválido/expirado), no un error de permisos de negocio. */
+const isTokenError = (data: any): boolean => {
+	if (typeof data === 'string') {
+		return /jwt|token|expired|expirad/i.test(data);
+	}
+	const message = `${data?.message ?? data?.error ?? ''}`;
+	return /jwt|token|expired|expirad/i.test(message);
+};
 
 const api = axios.create({
 	timeout: 54000,
@@ -42,16 +59,31 @@ api.interceptors.response.use(
 	(response) => response,
 	async (error) => {
 		const originalRequest = error.config;
+		const skipAuthHandling = originalRequest?.skipAuthErrorHandling === true;
+		const isImpersonating = !!store.getState().auth.impersonation;
 
-		if (error.response?.status === 403) {
-			if (!originalRequest._retry) {
+		if (!skipAuthHandling && error.response?.status === 403) {
+			if (isImpersonating) {
+				// Durante la suplantación un 403 nunca cierra la sesión: puede ser
+				// un permiso del usuario destino o su JWT de 1 h ya vencido.
+				// En ese caso se ofrece volver al administrador desde el banner.
+				if (isTokenError(error.response?.data)) {
+					store.dispatch(markImpersonationExpired());
+				}
+			} else if (!originalRequest._retry) {
 				originalRequest._retry = true;
 				store.dispatch(logout());
 			}
 			return Promise.reject(error);
 		}
 
-		if (error.response?.status === 401 && !originalRequest._retry) {
+		if (!skipAuthHandling && error.response?.status === 401 && !originalRequest._retry) {
+			if (isImpersonating) {
+				// No refreshear un JWT suplantado (se perdería la marca de
+				// impersonación y podría convertirse en un token de 8 h).
+				store.dispatch(markImpersonationExpired());
+				return Promise.reject(error);
+			}
 			if (isRefreshing) {
 				return new Promise((resolve, reject) => {
 					failedQueue.push({ resolve, reject });
@@ -126,8 +158,15 @@ export async function axiosPostDefault(ruta: string, data: any = {}) {
 	return res.data;
 }
 
-export async function axiosPostSlice(ruta: string, data: any = {}) {
-	const res = await api.post(`${apiUrl}/${ruta}`, data, getContentConfig(data));
+export async function axiosPostSlice<T = any>(
+	ruta: string,
+	data: any = {},
+	config: ApiRequestConfig = {},
+): Promise<T> {
+	const res = await api.post(`${apiUrl}/${ruta}`, data, {
+		...getContentConfig(data),
+		...config,
+	});
 	return res.data;
 }
 

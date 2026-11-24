@@ -1,37 +1,58 @@
+import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { AppDispatch, RootState } from '../../../store';
+import { fetchStudents } from '../../../features/userSlice';
+import {
+	Button,
+	Card,
+	CardBody,
+	Chip,
+	Dialog,
+	DialogBody,
+	DialogFooter,
+	DialogHeader,
+	IconButton,
+	Input,
+	Menu,
+	MenuHandler,
+	MenuItem,
+	MenuList,
+	Typography,
+} from '@material-tailwind/react';
+import {
+	Ban,
+	Mail,
+	MoreVertical,
+	Pencil,
+	Phone,
+	Plus,
+	Search,
+} from 'lucide-react';
+import {
+	axiosGetDefault,
+	axiosPutDefault,
+} from '../../../services/axios';
+import toast from 'react-hot-toast';
 import PageTitle from '../../../components/PageTitle';
+import ModalFormUser from '../users/modalFormUser';
+import { PermissionsValidate } from '../../../services/permissionsValidate';
+import LoadingPage from '../../../components/LoadingPage';
+import ErrorPage from '../../../components/ErrorPage';
 import {
 	breadCrumbsItems,
 	user,
 	userDocType,
 } from '../../../types/utilities';
-import { AppDispatch, RootState } from '../../../store';
-import {
-	Button,
-	Card,
-	CardBody,
-	CardHeader,
-	Typography,
-	Avatar,
-	Tooltip,
-	IconButton,
-	Input,
-	Chip,
-} from '@material-tailwind/react';
-import { useEffect, useState } from 'react';
-import { fetchStudents } from '../../../features/userSlice';
-import { Plus, Search, Pencil, Trash2, User } from 'lucide-react';
-import { axiosGetDefault, axiosPutDefault } from '../../../services/axios';
-import toast from 'react-hot-toast';
-import ModalFormUser from '../users/modalFormUser';
-import { PermissionsValidate } from '../../../services/permissionsValidate';
 
 const breadCrumbs: breadCrumbsItems[] = [
-	{
-		name: 'Inicio',
-		href: '/dashboard',
-	},
+	{ name: 'Inicio', href: '/dashboard' },
 ];
+
+const TABLE_HEAD = ['Participante', 'Contacto', 'Estado', 'Acciones'];
+
+const getInitials = (u: user) =>
+	`${u.name?.[0] ?? ''}${u.last_name?.[0] ?? ''}`.toUpperCase() ||
+	'?';
 
 const TableStudents = () => {
 	const dispatch = useDispatch<AppDispatch>();
@@ -41,32 +62,36 @@ const TableStudents = () => {
 		userDocType[] | null
 	>(null);
 	const [searchTerm, setSearchTerm] = useState('');
-	const { studentList } = useSelector(
+	const [pendingDisable, setPendingDisable] = useState<user | null>(
+		null,
+	);
+	const [isDisabling, setIsDisabling] = useState(false);
+
+	const { studentList, status, error } = useSelector(
 		(state: RootState) => state.users,
 	);
-
 	const validated = PermissionsValidate(['instructor', 'staff']);
 
-	const filteredStudents = studentList?.filter(
-		(student) =>
+	const filteredStudents = studentList?.filter((student) => {
+		const q = searchTerm.toLowerCase();
+		return (
 			`${student.name} ${student.last_name}`
 				.toLowerCase()
-				.includes(searchTerm.toLowerCase()) ||
-			student.email
-				.toLowerCase()
-				.includes(searchTerm.toLowerCase()) ||
-			student.rank?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-			student.phone?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+				.includes(q) ||
+			student.email.toLowerCase().includes(q) ||
+			student.rank?.toLowerCase().includes(q) ||
+			student.phone?.toLowerCase().includes(q) ||
 			`${student.user_doc_type?.symbol}-${student.doc_number}`
 				.toLowerCase()
-				.includes(searchTerm.toLowerCase()),
-	);
+				.includes(q)
+		);
+	});
 
 	const handleOpen = async (user: user | null = null) => {
-		const { resp, status } = await axiosGetDefault(
+		const { resp, status: s } = await axiosGetDefault(
 			'api/users/userDocType',
 		);
-		if (status > 199 && status < 400) {
+		if (s > 199 && s < 400) {
 			setUserDocTypes(resp);
 			setUserSelect(user);
 			setOpenNewUser(!openNewUser);
@@ -79,16 +104,21 @@ const TableStudents = () => {
 		dispatch(fetchStudents({ status: true }));
 	};
 
-	const handleDisableStudent = async (userId: number) => {
+	const handleDisableStudent = async () => {
+		if (!pendingDisable?.id) return;
+		setIsDisabling(true);
 		try {
 			await axiosPutDefault('api/users/disable-role', {
-				user_id: userId,
+				user_id: pendingDisable.id,
 				role: 'student',
 			});
-			toast.success('Participante deshabilitado correctamente');
+			toast.success('Rol de piloto desactivado');
+			setPendingDisable(null);
 			handleRefreshData();
 		} catch {
-			toast.error('Error al deshabilitar participante');
+			toast.error('No se pudo desactivar el rol de piloto');
+		} finally {
+			setIsDisabling(false);
 		}
 	};
 
@@ -96,48 +126,71 @@ const TableStudents = () => {
 		dispatch(fetchStudents({ status: true }));
 	}, [dispatch]);
 
+	if (
+		status === 'loading' &&
+		(!studentList || studentList.length === 0)
+	) {
+		return <LoadingPage />;
+	}
+	if (
+		status === 'failed' &&
+		(!studentList || studentList.length === 0)
+	) {
+		return <ErrorPage error={error || 'Error indefinido'} />;
+	}
+
 	return (
 		<>
-			<PageTitle
-				title="Pilotos / Participantes"
-				breadCrumbs={breadCrumbs}
-			/>
+			<div className="container mx-auto px-4 pb-8">
+				<PageTitle
+					title="Pilotos / Participantes"
+					breadCrumbs={breadCrumbs}
+				/>
 
-			<div className="flex flex-col gap-6">
-				{/* Card de acciones */}
 				<Card
-					className="w-full"
+					className="w-full overflow-hidden border border-blue-gray-100 shadow-sm"
 					placeholder={undefined}
 					onPointerEnterCapture={undefined}
 					onPointerLeaveCapture={undefined}
 				>
-					<CardBody
-						className="p-4 md:p-6"
-						placeholder={undefined}
-						onPointerEnterCapture={undefined}
-						onPointerLeaveCapture={undefined}
-					>
-						<div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-							<Typography
-								variant="h4"
-								color="blue-gray"
-								placeholder={undefined}
-								onPointerEnterCapture={undefined}
-								onPointerLeaveCapture={undefined}
-							>
-								Gestión de Participantes
-							</Typography>
+					<div className="border-b border-blue-gray-100 p-4 md:p-6">
+						<div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+							<div>
+								<Typography
+									variant="h5"
+									color="blue-gray"
+									className="font-semibold"
+									placeholder={undefined}
+									onPointerEnterCapture={undefined}
+									onPointerLeaveCapture={undefined}
+								>
+									Gestión de Participantes
+								</Typography>
+								<Typography
+									variant="small"
+									color="gray"
+									className="mt-1"
+									placeholder={undefined}
+									onPointerEnterCapture={undefined}
+									onPointerLeaveCapture={undefined}
+								>
+									{filteredStudents?.length ?? 0} participante
+									{(filteredStudents?.length ?? 0) === 1 ? '' : 's'}
+									{searchTerm
+										? ` para "${searchTerm}"`
+										: ' registrados'}
+								</Typography>
+							</div>
 
-							<div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-								<div className="relative flex w-full md:w-72">
+							<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+								<div className="relative w-full sm:w-80">
 									<Input
 										type="text"
-										placeholder="Buscar Participantes..."
-										className="pr-8"
+										label="Buscar"
 										value={searchTerm}
 										onChange={(e) => setSearchTerm(e.target.value)}
+										className="pr-10"
 										containerProps={{ className: 'min-w-[100px]' }}
-										labelProps={{ className: 'hidden' }}
 										crossOrigin={undefined}
 										onPointerEnterCapture={undefined}
 										onPointerLeaveCapture={undefined}
@@ -146,7 +199,7 @@ const TableStudents = () => {
 								</div>
 
 								<Button
-									className="flex items-center gap-2"
+									className="flex items-center justify-center gap-2"
 									color="blue"
 									disabled={!validated}
 									onClick={() => handleOpen(null)}
@@ -155,39 +208,11 @@ const TableStudents = () => {
 									onPointerLeaveCapture={undefined}
 								>
 									<Plus size={18} />
-									Nuevo Participante
+									Nuevo participante
 								</Button>
 							</div>
 						</div>
-					</CardBody>
-				</Card>
-
-				{/* Lista de estudiantes */}
-				<Card
-					className="w-full overflow-hidden"
-					placeholder={undefined}
-					onPointerEnterCapture={undefined}
-					onPointerLeaveCapture={undefined}
-				>
-					<CardHeader
-						floated={false}
-						shadow={false}
-						color="transparent"
-						className="m-0 p-4 md:p-6 border-b"
-						placeholder={undefined}
-						onPointerEnterCapture={undefined}
-						onPointerLeaveCapture={undefined}
-					>
-						<Typography
-							variant="h5"
-							color="blue-gray"
-							placeholder={undefined}
-							onPointerEnterCapture={undefined}
-							onPointerLeaveCapture={undefined}
-						>
-							Listado de Participantes
-						</Typography>
-					</CardHeader>
+					</div>
 
 					<CardBody
 						className="p-0"
@@ -196,203 +221,212 @@ const TableStudents = () => {
 						onPointerLeaveCapture={undefined}
 					>
 						<div className="overflow-x-auto">
-							<table className="w-full table-auto">
+							<table className="w-full min-w-[860px] table-auto">
 								<thead>
-									<tr>
-										<th className="border-b border-blue-gray-50 py-3 px-4 text-left">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-bold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Piloto
-											</Typography>
-										</th>
-										<th className="border-b border-blue-gray-50 py-3 px-4 text-left">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-bold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Contacto
-											</Typography>
-										</th>
-										<th className="border-b border-blue-gray-50 py-3 px-4 text-left">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-bold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Estatus
-											</Typography>
-										</th>
-										<th className="border-b border-blue-gray-50 py-3 px-4 text-center">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												className="font-bold"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Acciones
-											</Typography>
-										</th>
-									</tr>
-								</thead>
-								<tbody>
-									{filteredStudents?.length ? (
-										filteredStudents.map((student) => (
-										<tr
-											key={student.id}
-											className="hover:bg-blue-gray-50/50 transition-colors"
-										>
-											<td className="py-3 px-4 border-b border-blue-gray-50">
-												<div className="flex items-center gap-3">
-													{student.photo ? (
-														<Avatar
-															src={student.photo}
-															alt={`${student.name} ${student.last_name}`}
-															variant="circular"
-															size="sm"
-															placeholder={undefined}
-															withBorder={true}
-															className="border-2 border-white shadow-lg shadow-blue-gray-500/10"
-															onPointerEnterCapture={undefined}
-															onPointerLeaveCapture={undefined}
-														/>
-													) : (
-														<div className="w-10 h-10 rounded-full bg-blue-gray-100 flex items-center justify-center">
-															<User className="h-5 w-5 text-blue-gray-500" />
-														</div>
-													)}
-												<div>
-													{student.rank && (
-														<Typography
-															variant="small"
-															color="blue-gray"
-															className="text-xs opacity-70"
-															placeholder={undefined}
-															onPointerEnterCapture={undefined}
-															onPointerLeaveCapture={undefined}
-														>
-															Rango: {student.rank}
-														</Typography>
-													)}
-													<Typography
-														variant="small"
-														color="blue-gray"
-														className="font-semibold"
-														placeholder={undefined}
-														onPointerEnterCapture={undefined}
-														onPointerLeaveCapture={undefined}
-													>
-														{student.name} {student.last_name}
-													</Typography>
-													<Typography
-														variant="small"
-														color="gray"
-														className="text-xs break-all"
-														placeholder={undefined}
-														onPointerEnterCapture={undefined}
-														onPointerLeaveCapture={undefined}
-													>
-														Email: {student.email}
-													</Typography>
-												</div>
-											</div>
-										</td>
-										<td className="py-3 px-4 border-b border-blue-gray-50 text-center">
-											<Typography
-												variant="small"
-												color="blue-gray"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Doc: {student.user_doc_type?.symbol}-
-												{student.doc_number}
-											</Typography>
-											<Typography
-												variant="small"
-												color="gray"
-												className="text-xs"
-												placeholder={undefined}
-												onPointerEnterCapture={undefined}
-												onPointerLeaveCapture={undefined}
-											>
-												Tel: {student.phone || 'N/A'}
-											</Typography>
-										</td>
-											<td className="py-3 px-4 border-b border-blue-gray-50">
-											<Chip
-												variant="ghost"
-												color={student.is_active ? 'green' : 'red'}
-												size="sm"
-												value={student.is_active ? 'Activo' : 'Inactivo'}
-												className="w-fit capitalize"
-											/>
-											</td>
-											<td className="py-3 px-4 border-b border-blue-gray-50 text-center">
-												<div className="flex justify-center gap-2">
-													<Tooltip content="Editar">
-														<IconButton
-															variant="text"
-															color="blue-gray"
-															onClick={() => handleOpen(student)}
-															disabled={!validated}
-															placeholder={undefined}
-															onPointerEnterCapture={undefined}
-															onPointerLeaveCapture={undefined}
-														>
-															<Pencil className="h-4 w-4" />
-														</IconButton>
-													</Tooltip>
-													<Tooltip content="Eliminar">
-														<IconButton
-															variant="text"
-															color="red"
-															disabled={!validated || !student.id}
-															onClick={() => {
-																if (student.id) {
-																	handleDisableStudent(student.id);
-																}
-															}}
-															placeholder={undefined}
-															onPointerEnterCapture={undefined}
-															onPointerLeaveCapture={undefined}
-														>
-															<Trash2 className="h-4 w-4" />
-														</IconButton>
-													</Tooltip>
-												</div>
-											</td>
-										</tr>
-									))
-									) : (
-										<tr>
-											<td
-												colSpan={4}
-												className="py-6 text-center"
+									<tr className="bg-blue-gray-50/60">
+										{TABLE_HEAD.map((head) => (
+											<th
+												key={head}
+												className={`border-b border-blue-gray-100 px-4 py-3 ${
+													head === 'Acciones'
+														? 'text-right'
+														: 'text-left'
+												}`}
 											>
 												<Typography
 													variant="small"
 													color="blue-gray"
+													className="text-[11px] font-semibold uppercase tracking-wide opacity-70"
 													placeholder={undefined}
 													onPointerEnterCapture={undefined}
 													onPointerLeaveCapture={undefined}
 												>
-													No se encontraron pilotos
+													{head}
 												</Typography>
+											</th>
+										))}
+									</tr>
+								</thead>
+								<tbody>
+									{filteredStudents?.length ? (
+										filteredStudents.map((student, index) => {
+											const isLast =
+												index === filteredStudents.length - 1;
+											const cellClass = `px-4 py-4 align-top ${
+												isLast ? '' : 'border-b border-blue-gray-50'
+											}`;
+											return (
+												<tr
+													key={student.id}
+													className="transition-colors hover:bg-blue-gray-50/40"
+												>
+													<td className={cellClass}>
+														<div className="flex items-start gap-3">
+															<div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-blue-700">
+																{getInitials(student)}
+															</div>
+															<div className="min-w-0">
+																<Typography
+																	variant="small"
+																	color="blue-gray"
+																	className="font-semibold leading-tight"
+																	placeholder={undefined}
+																	onPointerEnterCapture={undefined}
+																	onPointerLeaveCapture={undefined}
+																>
+																	{student.name} {student.last_name}
+																</Typography>
+																<Typography
+																	variant="small"
+																	color="gray"
+																	className="mt-0.5 text-xs"
+																	placeholder={undefined}
+																	onPointerEnterCapture={undefined}
+																	onPointerLeaveCapture={undefined}
+																>
+																	{student.user_doc_type?.symbol ??
+																		'Doc'}
+																	-{student.doc_number}
+																</Typography>
+																{student.rank && (
+																	<span className="mt-1 inline-flex rounded-md bg-blue-gray-50 px-2 py-0.5 text-[11px] font-medium text-blue-gray-600">
+																		{student.rank}
+																	</span>
+																)}
+															</div>
+														</div>
+													</td>
+
+													<td className={cellClass}>
+														<div className="flex flex-col gap-1.5 text-sm text-blue-gray-700">
+															<div className="flex items-center gap-2">
+																<Mail className="h-3.5 w-3.5 shrink-0 text-blue-gray-300" />
+																<span className="break-all">
+																	{student.email}
+																</span>
+															</div>
+															<div className="flex items-center gap-2">
+																<Phone className="h-3.5 w-3.5 shrink-0 text-blue-gray-300" />
+																<span>
+																	{student.phone || 'Sin teléfono'}
+																</span>
+															</div>
+														</div>
+													</td>
+
+													<td className={cellClass}>
+														<Chip
+															color={
+																student.is_active ? 'green' : 'red'
+															}
+															value={
+																student.is_active
+																	? 'Activo'
+																	: 'Inactivo'
+															}
+															size="sm"
+															variant="ghost"
+															className="w-fit rounded-full normal-case"
+														/>
+													</td>
+
+													<td className={`${cellClass} text-right`}>
+														<div className="flex items-center justify-end gap-2">
+															<Button
+																variant="text"
+																size="sm"
+																color="blue-gray"
+																className="flex items-center gap-2 normal-case"
+																disabled={!validated}
+																onClick={() => handleOpen(student)}
+																placeholder={undefined}
+																onPointerEnterCapture={undefined}
+																onPointerLeaveCapture={undefined}
+															>
+																<Pencil className="h-4 w-4" />
+																Editar
+															</Button>
+
+															<Menu placement="bottom-end">
+																<MenuHandler>
+																	<IconButton
+																		variant="text"
+																		color="blue-gray"
+																		aria-label="Más acciones"
+																		disabled={!validated}
+																		placeholder={undefined}
+																		onPointerEnterCapture={undefined}
+																		onPointerLeaveCapture={undefined}
+																	>
+																		<MoreVertical className="h-5 w-5" />
+																	</IconButton>
+																</MenuHandler>
+																<MenuList
+																	placeholder={undefined}
+																	onPointerEnterCapture={undefined}
+																	onPointerLeaveCapture={undefined}
+																	className="min-w-[240px]"
+																>
+																	<MenuItem
+																		className="flex items-center gap-3 text-red-600 focus:bg-red-50 focus:text-red-700"
+																		onClick={() =>
+																			setPendingDisable(student)
+																		}
+																		placeholder={undefined}
+																		onPointerEnterCapture={undefined}
+																		onPointerLeaveCapture={undefined}
+																	>
+																		<Ban className="h-4 w-4" />
+																		<div>
+																			<p className="text-sm font-medium">
+																				Desactivar rol de piloto
+																			</p>
+																			<p className="text-xs opacity-70">
+																				Impide nuevas asignaciones
+																				como piloto
+																			</p>
+																		</div>
+																	</MenuItem>
+																</MenuList>
+															</Menu>
+														</div>
+													</td>
+												</tr>
+											);
+										})
+									) : (
+										<tr>
+											<td
+												colSpan={TABLE_HEAD.length}
+												className="px-4 py-14"
+											>
+												<div className="flex flex-col items-center justify-center text-center">
+													<div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-gray-50 text-blue-gray-300">
+														<Search className="h-6 w-6" />
+													</div>
+													<Typography
+														variant="small"
+														color="blue-gray"
+														className="font-medium"
+														placeholder={undefined}
+														onPointerEnterCapture={undefined}
+														onPointerLeaveCapture={undefined}
+													>
+														No se encontraron participantes
+													</Typography>
+													<Typography
+														variant="small"
+														color="gray"
+														className="mt-1 max-w-sm text-xs"
+														placeholder={undefined}
+														onPointerEnterCapture={undefined}
+														onPointerLeaveCapture={undefined}
+													>
+														{searchTerm
+															? 'Probá con otro nombre, correo, documento o teléfono.'
+															: 'Creá un participante para empezar a gestionarlos.'}
+													</Typography>
+												</div>
 											</td>
 										</tr>
 									)}
@@ -403,7 +437,72 @@ const TableStudents = () => {
 				</Card>
 			</div>
 
-			{/* Modal */}
+			<Dialog
+				open={!!pendingDisable}
+				handler={() => !isDisabling && setPendingDisable(null)}
+				size="sm"
+				placeholder={undefined}
+				onPointerEnterCapture={undefined}
+				onPointerLeaveCapture={undefined}
+			>
+				<DialogHeader
+					placeholder={undefined}
+					onPointerEnterCapture={undefined}
+					onPointerLeaveCapture={undefined}
+				>
+					Desactivar rol de piloto
+				</DialogHeader>
+				<DialogBody
+					placeholder={undefined}
+					onPointerEnterCapture={undefined}
+					onPointerLeaveCapture={undefined}
+				>
+					<Typography
+						variant="paragraph"
+						className="text-sm text-blue-gray-600"
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						¿Desactivar el rol de piloto de{' '}
+						<strong>
+							{pendingDisable?.name} {pendingDisable?.last_name}
+						</strong>
+						? No se borrará su historial, pero no podrá ser asignado
+						en nuevas matrículas u operaciones como piloto.
+					</Typography>
+				</DialogBody>
+				<DialogFooter
+					placeholder={undefined}
+					onPointerEnterCapture={undefined}
+					onPointerLeaveCapture={undefined}
+				>
+					<Button
+						variant="text"
+						color="blue-gray"
+						onClick={() => setPendingDisable(null)}
+						disabled={isDisabling}
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						Cancelar
+					</Button>
+					<Button
+						variant="gradient"
+						color="red"
+						onClick={handleDisableStudent}
+						loading={isDisabling}
+						disabled={isDisabling}
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						Desactivar rol
+					</Button>
+				</DialogFooter>
+			</Dialog>
+
 			{openNewUser && userDocTypes && (
 				<ModalFormUser
 					userSelect={userSelect}
