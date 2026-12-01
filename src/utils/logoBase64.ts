@@ -16,3 +16,8 @@ export async function getLogoBase64(): Promise<string> {
 export async function getFirmaDirectorBase64(): Promise<string> {
     return getImageBase64('/images/firma_director.png');
 }
+
+/** Sello institucional que cierra la última hoja del PDF de evaluación. */
+export async function getSelloBase64(): Promise<string> {
+    return getImageBase64('/images/sello.png');
+}

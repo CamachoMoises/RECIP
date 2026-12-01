@@ -163,6 +163,35 @@ body {
 		padding-top: 2.5rem;
 	}
 
+	/* Banner de servidor de prueba (DEV_MODE=true). */
+	body.test-server-banner .impersonation-banner {
+		top: 1.75rem;
+	}
+
+	body.test-server-banner .navbar {
+		top: 2.25rem;
+	}
+
+	body.test-server-banner .navbar.scrolled {
+		top: 2rem;
+	}
+
+	body.test-server-banner .content {
+		padding-top: 1.75rem;
+	}
+
+	body.test-server-banner.impersonating .navbar {
+		top: 4.5rem;
+	}
+
+	body.test-server-banner.impersonating .navbar.scrolled {
+		top: 4.25rem;
+	}
+
+	body.test-server-banner.impersonating .content {
+		padding-top: 4.25rem;
+	}
+
 	.navbar-content {
 		width: 100%;
 		background: rgba(15, 23, 42, 0.9);

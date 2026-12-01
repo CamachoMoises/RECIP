@@ -8,6 +8,24 @@ const initialState: EmailHistoryState = {
     error: null,
 };
 
+/**
+ * `error.message` de Axios solo dice "Request failed with status code 403".
+ * El backend responde el motivo real en el body: `{ message }` en los
+ * `400/401/403` del GET y texto plano en los `404` del DELETE.
+ */
+const backendErrorMessage = (error: any, fallback: string): string => {
+    const data = error?.response?.data;
+    return (
+        (typeof data === 'string' ? data : data?.error || data?.message) ||
+        error?.message ||
+        fallback
+    );
+};
+
+/**
+ * `user_id` ausente = todos (solo admin). El backend fuerza el historial
+ * propio para usuarios no admin y responde `403` si piden el de otro.
+ */
 export const fetchEmailHistory = createAsyncThunk<emailHistory[], { user_id?: number }>(
     'email/fetchEmailHistory',
     async ({ user_id }, { rejectWithValue }) => {
@@ -17,7 +35,9 @@ export const fetchEmailHistory = createAsyncThunk<emailHistory[], { user_id?: nu
             const response = await axiosGetSlice('api/email_history', params);
             return response.data || response;
         } catch (error: any) {
-            return rejectWithValue(error.message);
+            return rejectWithValue(
+                backendErrorMessage(error, 'Error al cargar el historial de correos'),
+            );
         }
     }
 );
@@ -25,6 +45,8 @@ export const fetchEmailHistory = createAsyncThunk<emailHistory[], { user_id?: nu
 export const createEmailHistory = createAsyncThunk<emailHistory, {
     user_id?: number;
     email: string;
+    /** Nombre del destinatario; `null` en las filas históricas o envíos a mano. */
+    nombre_destinatario?: string | null;
     nombre_archivo: string;
     fecha: string;
     tipo?: string;
@@ -38,10 +60,18 @@ export const createEmailHistory = createAsyncThunk<emailHistory, {
                 ...data,
                 tipo: data.tipo || 'correo',
             };
+            // Si aún no se ejecutó la migración `nombre_destinatario` (o el
+            // envío fue manual), se omite la clave para no romper el INSERT:
+            // un `null` explícito obligaría a Sequelize a escribir la columna.
+            if (payload.nombre_destinatario === null || payload.nombre_destinatario === undefined) {
+                delete payload.nombre_destinatario;
+            }
             const response = await axiosPostSlice('api/email_history', payload);
             return response;
         } catch (error: any) {
-            return rejectWithValue(error.message);
+            return rejectWithValue(
+                backendErrorMessage(error, 'Error al registrar el correo enviado'),
+            );
         }
     }
 );
@@ -53,7 +83,9 @@ export const deleteEmailHistory = createAsyncThunk<number, number>(
             await axiosDeleteSlice(`api/email_history/${id}`);
             return id;
         } catch (error: any) {
-            return rejectWithValue(error.message);
+            return rejectWithValue(
+                backendErrorMessage(error, 'Error al eliminar el registro de correo'),
+            );
         }
     }
 );

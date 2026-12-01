@@ -1027,6 +1027,8 @@ export type emailHistory = {
     user_id: number;
     user?: user;
     email: string;
+    /** Nombre del destinatario (máx 255). `null` en filas históricas previas a la migración. */
+    nombre_destinatario?: string | null;
     nombre_archivo: string;
     fecha: string;
     tipo: string;

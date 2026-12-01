@@ -34,6 +34,7 @@ import { pdf } from '@react-pdf/renderer';
 import {
 	getFirmaDirectorBase64,
 	getLogoBase64,
+	getSelloBase64,
 } from '../../../utils/logoBase64';
 import {
 	fetchSchedule,
@@ -263,11 +264,12 @@ const DetailAssessment = () => {
 			courseStudentAssessmentSelected: fresh.CSA,
 			daysSubjectList: fresh.CASD,
 		};
-		const [logoBase64, rawSignatures, firmaBase64] =
+		const [logoBase64, rawSignatures, firmaBase64, selloBase64] =
 			await Promise.all([
 				getLogoBase64(),
 				buildSignatures(fresh.CSA?.CourseStudentAssessmentDays ?? []),
 				getFirmaDirectorBase64(),
+				getSelloBase64(),
 			]);
 
 		const signatures: Record<number, DaySignatures> =
@@ -297,6 +299,7 @@ const DetailAssessment = () => {
 				assessment={freshAssessment}
 				logoBase64={logoBase64}
 				firmaBase64={firmaBase64}
+				selloBase64={selloBase64}
 				signatures={signatures}
 				schedules={scheduleRes}
 			/>,
@@ -344,13 +347,17 @@ const DetailAssessment = () => {
 		);
 		console.log(res);
 	};
-	const sendEmail = async (to: string) => {
+	const sendEmail = async (to: string, recipientName?: string) => {
 		if (!to) {
 			toast.error('El correo de destino no es válido');
 			return;
 		}
 		toast('enviando documento...', { icon: '📧' });
 		setMailsended(true);
+
+		// Solo se persiste un nombre real: el modo "destinatario manual" llega
+		// sin nombre y se guarda `null`.
+		const destinationName = recipientName?.trim() || null;
 
 		const CSA = assessment.courseStudentAssessmentSelected;
 
@@ -382,6 +389,7 @@ const DetailAssessment = () => {
 				createEmailHistory({
 					user_id: authUser?.id ?? undefined,
 					email: to,
+					nombre_destinatario: destinationName,
 					nombre_archivo: `Evaluacion-${fresh.CSA?.code}.pdf`,
 					fecha: new Date().toISOString(),
 					tipo: 'correo',
@@ -802,7 +810,14 @@ const DetailAssessment = () => {
 					assessment.courseStudentAssessmentSelected?.student?.user
 						?.email
 				}
-				participantName={`${assessment.courseStudentAssessmentSelected?.student?.user?.name} ${assessment.courseStudentAssessmentSelected?.student?.user?.last_name}`}
+				participantName={
+					assessment.courseStudentAssessmentSelected?.student?.user?.name
+						? `${assessment.courseStudentAssessmentSelected.student.user.name} ${
+								assessment.courseStudentAssessmentSelected.student
+									.user.last_name ?? ''
+							}`.trim()
+						: undefined
+				}
 				sending={mailsended}
 				onSend={sendEmail}
 			/>

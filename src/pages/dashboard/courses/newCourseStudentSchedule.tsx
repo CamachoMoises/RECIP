@@ -200,14 +200,18 @@ const NewCourseStudentSchedule = () => {
 			toast.error('Error al generar el PDF');
 		}
 	};
-	const sendEmail = async (to: string) => {
-		toast('enviando documento...', { icon: '📧' });
-		setMailsended(true);
-
+	const sendEmail = async (to: string, recipientName?: string) => {
 		if (!to) {
 			toast.error('El correo de destino no es válido');
 			return;
 		}
+
+		toast('enviando documento...', { icon: '📧' });
+		setMailsended(true);
+
+		// Solo se persiste un nombre real: el modo "destinatario manual" llega
+		// sin nombre y se guarda `null`.
+		const destinationName = recipientName?.trim() || null;
 
 		try {
 			// 1. Obtener el logo en base64
@@ -246,6 +250,7 @@ const NewCourseStudentSchedule = () => {
 				createEmailHistory({
 					user_id: authUser?.id ?? undefined,
 					email: to,
+					nombre_destinatario: destinationName,
 					nombre_archivo: `Curso-${course.courseStudent?.code}.pdf`,
 					fecha: new Date().toISOString(),
 					tipo: 'correo',

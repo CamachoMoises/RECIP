@@ -19,7 +19,11 @@ interface Props {
 	participantEmail?: string;
 	participantName?: string;
 	sending?: boolean;
-	onSend: (to: string) => void;
+	/**
+	 * `recipientName` solo se conoce en el modo "participante" (nombre del
+	 * alumno); en el envío manual queda `undefined` y el backend guarda `null`.
+	 */
+	onSend: (to: string, recipientName?: string) => void;
 }
 
 const SendEmailModal = ({
@@ -44,7 +48,7 @@ const SendEmailModal = ({
 				toast.error('El participante no tiene email registrado');
 				return;
 			}
-			onSend(participantEmail);
+			onSend(participantEmail, participantName);
 			return;
 		}
 
@@ -58,7 +62,7 @@ const SendEmailModal = ({
 			return;
 		}
 		setEmailError('');
-		onSend(email);
+		onSend(email, undefined);
 	};
 
 	const selectCustom = () => {

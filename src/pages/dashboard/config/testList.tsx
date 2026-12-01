@@ -58,6 +58,12 @@ const TestList = () => {
 	const [testToUnlink, setTestToUnlink] = useState<test | null>(null);
 	const [testToClone, setTestToClone] = useState<test | null>(null);
 	const [unlinking, setUnlinking] = useState(false);
+	// Un curso solo admite un examen activo, así que con uno activo la lista
+	// arranca mostrando únicamente ese; los inactivos quedan a un clic. Sin
+	// activo no se filtra nada (todos están inactivos y serían inalcanzables).
+	const [testStateFilter, setTestStateFilter] = useState<'all' | 'active'>(
+		'active',
+	);
 	const { id } = useParams<{ id: string }>();
 	const { course, test } = useSelector((state: RootState) => {
 		return { course: state.courses, test: state.tests };
@@ -76,6 +82,19 @@ const TestList = () => {
 		}
 	}, [course, navigate]);
 	const testActive = test.testList.find((TF) => TF.status);
+	// El examen activo se muestra primero; el resto conserva el orden del
+	// backend (`sort` es estable, así que los inactivos no se reordenan entre sí).
+	const orderedTestList = [...test.testList].sort(
+		(A, B) => Number(B.status) - Number(A.status),
+	);
+	// El filtro de estado solo aplica cuando existe un activo: sin él, "solo
+	// activo" dejaría la pantalla vacía y escondería los inactivos.
+	const hasActiveTest = !!testActive;
+	const visibleTests =
+		hasActiveTest && testStateFilter === 'active'
+			? orderedTestList.filter((T) => T.status)
+			: orderedTestList;
+	const hiddenTestCount = test.testList.length - visibleTests.length;
 
 	const updateTestQuestion = async (
 		testQuestion: testQuestionType,
@@ -215,9 +234,34 @@ const TestList = () => {
 								onPointerEnterCapture={undefined}
 								onPointerLeaveCapture={undefined}
 							>
-								Cantidad de examenes {test.testList.length}
+								Cantidad de examenes {visibleTests.length}
+								{hiddenTestCount > 0 && (
+									<span className="ml-2 text-xs font-normal text-gray-500">
+										({hiddenTestCount} oculto
+										{hiddenTestCount === 1 ? '' : 's'})
+									</span>
+								)}
 							</Typography>
-							<div className="flex flex-wrap gap-2">
+							<div className="flex flex-wrap items-center gap-2">
+								{hasActiveTest && (
+									<select
+										value={testStateFilter}
+										onChange={(e) =>
+											setTestStateFilter(
+												e.target.value as
+													| 'all'
+													| 'active',
+											)
+										}
+										title="Estado de los exámenes a mostrar"
+										className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white w-full sm:w-44"
+									>
+										<option value="active">Solo activo</option>
+										<option value="all">
+											Todos los exámenes
+										</option>
+									</select>
+								)}
 								{!courseDeleted && (
 									<>
 										{isTheoryCourse && (
@@ -262,7 +306,7 @@ const TestList = () => {
 					</CardBody>
 				</Card>
 				<div className="flex flex-col gap-3">
-					{test.testList.map((TL, indexTL) => {
+					{visibleTests.map((TL) => {
 						// `is_shared` lo calcula el backend con `courses.length > 1`;
 						// el fallback cubre respuestas antiguas cacheadas.
 						const linkedCourses = TL.courses ?? [];
@@ -283,7 +327,7 @@ const TestList = () => {
 							: null;
 
 						return (
-							<div key={`test-${indexTL}`}>
+							<div key={`test-${TL.id}`}>
 								<Card
 									placeholder={undefined}
 									onPointerEnterCapture={undefined}

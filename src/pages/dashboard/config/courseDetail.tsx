@@ -70,6 +70,12 @@ const CourseDetail = () => {
 	const [openNewSubject, setOpenNewSubject] = useState(false);
 	const [openAssessmentPreview, setOpenAssessmentPreview] =
 		useState(false);
+	// Filtro de secciones por estado: `active` (por defecto) oculta las
+	// inactivas. Si no queda ninguna activa no se filtra, porque las inactivas
+	// quedarían inalcanzables (no habría forma de reactivarlas).
+	const [subjectStateFilter, setSubjectStateFilter] = useState<
+		'all' | 'active'
+	>('active');
 	// Curso para el que `fetchSubjects` ya terminó. Evita calcular las horas
 	// con la lista vacía inicial o con las secciones del curso anterior.
 	const [subjectsCourseId, setSubjectsCourseId] = useState<number | null>(
@@ -173,6 +179,20 @@ const CourseDetail = () => {
 	const selectedCourse = course.courseSelected;
 	const courseDeleted = isCourseDeleted(selectedCourse);
 	const subjectList = subject.subjectList;
+	// Vista filtrada por estado. `visibleSubjects` alimenta la grilla; el
+	// reordenamiento usa la lista completa, así que se bloquea si el filtro
+	// esconde secciones (subir/bajar intercambiaría con una vecina invisible).
+	const activeSubjects = subjectList.filter((S) => S.status);
+	const visibleSubjects =
+		subjectStateFilter === 'active' && activeSubjects.length > 0
+			? activeSubjects
+			: subjectList;
+	const hiddenSubjectCount = subjectList.length - visibleSubjects.length;
+	const canReorderSubjects = hiddenSubjectCount === 0;
+	const hasInactiveSubjects = subjectList.length > activeSubjects.length;
+	// El filtro solo aporta cuando hay mezcla de activas e inactivas.
+	const showSubjectStateFilter =
+		hasInactiveSubjects && activeSubjects.length > 0;
 	// Mientras `fetchSubjects` no termine para este curso, la lista puede ser
 	// la del curso anterior: el aviso de 0 h espera a tener las secciones.
 	const subjectsReady = subjectsCourseId === selectedCourse.id;
@@ -430,15 +450,56 @@ const CourseDetail = () => {
 								onPointerLeaveCapture={undefined}
 							>
 								<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-									<Typography
-										placeholder={undefined}
-										onPointerEnterCapture={undefined}
-										onPointerLeaveCapture={undefined}
-										variant="h5"
-									>
-										Secciones/ Modulos
-									</Typography>
+									<div className="flex flex-col gap-1">
+										<Typography
+											placeholder={undefined}
+											onPointerEnterCapture={undefined}
+											onPointerLeaveCapture={undefined}
+											variant="h5"
+										>
+											Secciones/ Modulos
+										</Typography>
+										<Typography
+											placeholder={undefined}
+											onPointerEnterCapture={undefined}
+											onPointerLeaveCapture={undefined}
+											variant="small"
+											className="font-normal text-slate-500"
+										>
+											{visibleSubjects.length}{' '}
+											{visibleSubjects.length === 1
+												? 'sección visible'
+												: 'secciones visibles'}
+											{hiddenSubjectCount > 0 &&
+												` · ${hiddenSubjectCount} ${
+													hiddenSubjectCount === 1
+														? 'inactiva oculta'
+														: 'inactivas ocultas'
+												}`}
+										</Typography>
+									</div>
 									<div className="flex flex-wrap gap-2">
+										{showSubjectStateFilter && (
+											<select
+												value={subjectStateFilter}
+												onChange={(e) =>
+													setSubjectStateFilter(
+														e.target.value as
+															| 'all'
+															| 'active',
+													)
+												}
+												title="Estado de las secciones a mostrar"
+												className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white w-full sm:w-44"
+											>
+												<option value="active">
+													Solo activas
+												</option>
+												<option value="all">
+													Todas las secciones
+												</option>
+											</select>
+										)}
 										<Button
 											onPointerEnterCapture={undefined}
 											onPointerLeaveCapture={undefined}
@@ -478,6 +539,22 @@ const CourseDetail = () => {
 									</div>
 								</div>
 
+								{!canReorderSubjects && (
+									<div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+										<strong>Para ordenar las secciones</strong>{' '}
+										selecciona el filtro{' '}
+										<strong>«Todas las secciones»</strong>. Ahora
+										mismo se {hiddenSubjectCount === 1 ? 'oculta' : 'ocultan'}{' '}
+										{hiddenSubjectCount}{' '}
+										{hiddenSubjectCount === 1
+											? 'sección inactiva'
+											: 'secciones inactivas'}
+										, así que las flechas Subir/Bajar están
+										deshabilitadas para no intercambiar con una
+										sección que no se está viendo.
+									</div>
+								)}
+
 								{subjectList.length > 0 ? (
 									<>
 										<br />
@@ -495,7 +572,7 @@ const CourseDetail = () => {
 												onPointerEnterCapture={undefined}
 												onPointerLeaveCapture={undefined}
 											>
-												{subjectList.map((subject, index) => {
+												{visibleSubjects.map((subject, index) => {
 													const subjectDays = subject.subject_days
 														? subject.subject_days
 														: [];
@@ -621,8 +698,14 @@ const CourseDetail = () => {
 																	onPointerEnterCapture={undefined}
 																	onPointerLeaveCapture={undefined}
 																	placeholder={undefined}
+																	title={
+																		canReorderSubjects
+																			? 'Subir sección'
+																			: 'Cambia el filtro a «Todas las secciones» para reordenar'
+																	}
 																	disabled={
 																		courseDeleted ||
+																		!canReorderSubjects ||
 																		subject.order <= 1
 																	}
 																	onClick={() =>
@@ -651,8 +734,14 @@ const CourseDetail = () => {
 																	onPointerEnterCapture={undefined}
 																	onPointerLeaveCapture={undefined}
 																	placeholder={undefined}
+																	title={
+																		canReorderSubjects
+																			? 'Bajar sección'
+																			: 'Cambia el filtro a «Todas las secciones» para reordenar'
+																	}
 																	disabled={
 																		courseDeleted ||
+																		!canReorderSubjects ||
 																		(maxOrderSubject
 																			? maxOrderSubject <=
 																				subject.order

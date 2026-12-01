@@ -28,6 +28,7 @@ const LessonDetail = ({
 	isFirst,
 	isLast,
 	moving,
+	reorderDisabled,
 }: {
 	SL: subjectLesson;
 	subjectLessonDays: subjectLessonDays[];
@@ -61,6 +62,8 @@ const LessonDetail = ({
 	isLast: boolean;
 	/** Hay un reordenamiento en vuelo: evita dobles clics. */
 	moving: boolean;
+	/** El filtro oculta temas: mover intercambiaría con un vecino invisible. */
+	reorderDisabled: boolean;
 }) => {
 	const [editLesson, setEditLesson] = useState(false);
 	const [lessonName, setLessonName] = useState(SL.name);
@@ -225,7 +228,13 @@ const LessonDetail = ({
 						onPointerLeaveCapture={undefined}
 						placeholder={undefined}
 						title="Subir tema"
-						disabled={isFirst || moving || !SL.id || editLesson}
+						disabled={
+							isFirst ||
+							moving ||
+							!SL.id ||
+							editLesson ||
+							reorderDisabled
+						}
 						onClick={() => handleMoveLesson(SL.id, -1)}
 					>
 						<ArrowUp size={14} />
@@ -235,7 +244,13 @@ const LessonDetail = ({
 						onPointerLeaveCapture={undefined}
 						placeholder={undefined}
 						title="Bajar tema"
-						disabled={isLast || moving || !SL.id || editLesson}
+						disabled={
+							isLast ||
+							moving ||
+							!SL.id ||
+							editLesson ||
+							reorderDisabled
+						}
 						onClick={() => handleMoveLesson(SL.id, 1)}
 					>
 						<ArrowDown size={14} />
@@ -274,7 +289,9 @@ const LessonDetail = ({
 						onPointerLeaveCapture={undefined}
 						placeholder={undefined}
 						title="Subir tema"
-						disabled={isFirst || moving || !SL.id}
+						disabled={
+							isFirst || moving || !SL.id || reorderDisabled
+						}
 						onClick={() => handleMoveLesson(SL.id, -1)}
 					>
 						<ArrowUp size={14} />
@@ -284,7 +301,7 @@ const LessonDetail = ({
 						onPointerLeaveCapture={undefined}
 						placeholder={undefined}
 						title="Bajar tema"
-						disabled={isLast || moving || !SL.id}
+						disabled={isLast || moving || !SL.id || reorderDisabled}
 						onClick={() => handleMoveLesson(SL.id, 1)}
 					>
 						<ArrowDown size={14} />

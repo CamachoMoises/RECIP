@@ -51,7 +51,7 @@ const ImpersonationBanner = () => {
 	};
 
 	return (
-		<div className="fixed inset-x-0 top-0 z-[70] flex justify-center px-2 sm:px-4">
+		<div className="impersonation-banner fixed inset-x-0 top-0 z-[70] flex justify-center px-2 sm:px-4">
 			<div
 				className={`mt-1 flex w-full max-w-3xl items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-xs shadow-lg sm:text-sm ${
 					impersonation.expired

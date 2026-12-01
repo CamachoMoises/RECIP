@@ -65,6 +65,12 @@ const ModalFormSubject = ({
 	const [movingLessonId, setMovingLessonId] = useState<number | null>(
 		null,
 	);
+	// Filtro de temas por estado: `active` (por defecto) oculta los inactivos.
+	// Si no hay temas activos no se filtra nada, porque los inactivos quedarían
+	// inalcanzables (no habría forma de reactivarlos).
+	const [lessonStateFilter, setLessonStateFilter] = useState<
+		'all' | 'active'
+	>('active');
 	const dispatch = useDispatch<AppDispatch>();
 	const [isActive, setIsActive] = useState(
 		subjectSelected ? subjectSelected?.status : true,
@@ -84,6 +90,28 @@ const ModalFormSubject = ({
 	const orderedLessons = [...subject_lessons].sort(
 		(a, b) => a.order - b.order || (a.id ?? 0) - (b.id ?? 0),
 	);
+	const activeLessons = orderedLessons.filter((SL) => SL.status);
+	/**
+	 * Vista filtrada. Con `active` y al menos un tema activo, solo se pintan los
+	 * activos; si todos están inactivos se muestran todos para poder reactivarlos.
+	 */
+	const visibleLessons =
+		lessonStateFilter === 'active' && activeLessons.length > 0
+			? activeLessons
+			: orderedLessons;
+	const hiddenLessonCount = orderedLessons.length - visibleLessons.length;
+	/**
+	 * El reordenamiento usa la lista completa (`orderedLessons`): con temas
+	 * ocultos, subir/bajar intercambiaría con un vecino invisible y el cambio no
+	 * se vería. Igual que en Configuración de cursos, se deshabilita y se pide
+	 * cambiar el filtro a «Todos los temas».
+	 */
+	const canReorderLessons = hiddenLessonCount === 0;
+	// El filtro solo aporta cuando hay mezcla de activos e inactivos; si todos
+	// están activos o todos inactivos no hay nada que alternar.
+	const hasInactiveLessons = orderedLessons.length > activeLessons.length;
+	const showLessonStateFilter =
+		hasInactiveLessons && activeLessons.length > 0;
 	const { id } = useParams<{ id: string }>();
 	const {
 		register,
@@ -445,23 +473,62 @@ const ModalFormSubject = ({
 												: 'Aún no hay temas creados en esta sección.'}
 										</Typography>
 									</div>
-									{!openNewSubjectLesson && (
-										<Button
-											onPointerEnterCapture={undefined}
-											onPointerLeaveCapture={undefined}
-											placeholder={undefined}
-											size="sm"
-											className="flex items-center gap-1.5"
-											onClick={() => {
-												setOpenNewSubjectLesson(true);
-												setLessonState(undefined);
-											}}
-										>
-											<Plus size={16} />
-											Agregar tema
-										</Button>
-									)}
+									<div className="flex flex-wrap items-center gap-2">
+										{showLessonStateFilter && (
+											<select
+												value={lessonStateFilter}
+												onChange={(e) =>
+													setLessonStateFilter(
+														e.target.value as
+															| 'all'
+															| 'active',
+													)
+												}
+												title="Estado de los temas a mostrar"
+												className="border border-slate-300 rounded-md px-3 py-2 text-sm bg-white"
+											>
+												<option value="active">
+													Solo activos
+												</option>
+												<option value="all">
+													Todos los temas
+												</option>
+											</select>
+										)}
+										{!openNewSubjectLesson && (
+											<Button
+												onPointerEnterCapture={undefined}
+												onPointerLeaveCapture={undefined}
+												placeholder={undefined}
+												size="sm"
+												className="flex items-center gap-1.5"
+												onClick={() => {
+													setOpenNewSubjectLesson(true);
+													setLessonState(undefined);
+												}}
+											>
+												<Plus size={16} />
+												Agregar tema
+											</Button>
+										)}
+									</div>
 								</div>
+
+								{!canReorderLessons && (
+									<div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+										<strong>Para ordenar los temas</strong>{' '}
+										selecciona el filtro{' '}
+										<strong>«Todos los temas»</strong>. Ahora
+										mismo se {hiddenLessonCount === 1 ? 'oculta' : 'ocultan'}{' '}
+										{hiddenLessonCount}{' '}
+										{hiddenLessonCount === 1
+											? 'tema inactivo'
+											: 'temas inactivos'}
+										, así que las flechas Subir/Bajar están
+										deshabilitadas para no intercambiar con un
+										tema que no se está viendo.
+									</div>
+								)}
 
 								{openNewSubjectLesson && (
 									<div className="mt-3 flex flex-col gap-2 rounded-lg bg-slate-100 p-3 sm:flex-row sm:items-end">
@@ -553,10 +620,16 @@ const ModalFormSubject = ({
 													variant="small"
 													className="font-normal text-slate-400"
 												>
-													{orderedLessons.length}{' '}
-													{orderedLessons.length === 1
-														? 'tema en total'
-														: 'temas en total'}
+													{visibleLessons.length}{' '}
+													{visibleLessons.length === 1
+														? 'tema'
+														: 'temas'}
+													{hiddenLessonCount > 0 &&
+														` · ${hiddenLessonCount} ${
+															hiddenLessonCount === 1
+																? 'oculto'
+																: 'ocultos'
+														}`}
 												</Typography>
 											</div>
 											<List
@@ -565,7 +638,7 @@ const ModalFormSubject = ({
 												onPointerLeaveCapture={undefined}
 												className="p-0"
 											>
-												{orderedLessons.map((SL, index) => {
+												{visibleLessons.map((SL, index) => {
 													const subjectLessonDays =
 														SL.subject_lesson_days
 															? SL.subject_lesson_days
@@ -603,12 +676,15 @@ const ModalFormSubject = ({
 																isFirst={index === 0}
 																isLast={
 																	index ===
-																	orderedLessons.length -
+																	visibleLessons.length -
 																		1
 																}
 																moving={
 																	movingLessonId !==
 																	null
+																}
+																reorderDisabled={
+																	!canReorderLessons
 																}
 															/>
 														</ListItem>

@@ -139,6 +139,13 @@ const styles = StyleSheet.create({
 		fontStyle: 'italic',
 		textAlign: 'center',
 	},
+	// --- Sello final ---
+	// Imagen 4:3 en el cierre de la última hoja del PDF (120 × 90).
+	sello: {
+		width: 120,
+		height: 90,
+		objectFit: 'contain',
+	},
 });
 
 // --- Utilidad: detectar firmas base64 repetidas ---
@@ -171,12 +178,15 @@ const CSAssessmentPDFDocument = ({
 	assessment,
 	logoBase64,
 	firmaBase64,
+	selloBase64,
 	signatures,
 	schedules,
 }: {
 	assessment: assessmentState;
 	logoBase64: string;
 	firmaBase64?: string;
+	/** Sello institucional que se pinta al final de la última hoja. */
+	selloBase64?: string;
 	signatures?: Record<
 		number,
 		{ student?: string; instructor?: string; fcaa?: string }
@@ -1385,6 +1395,15 @@ const CSAssessmentPDFDocument = ({
 							protección de datos.
 						</Text>
 					</View>
+					{/* Sello institucional: cierra la última hoja */}
+					{selloBase64 && (
+						<View
+							style={{ alignItems: 'center', marginTop: 6 }}
+							wrap={false}
+						>
+							<Image style={styles.sello} src={selloBase64} />
+						</View>
+					)}
 				</View>
 			</Page>
 		</Document>
