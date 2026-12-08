@@ -1162,6 +1162,49 @@ export type testReportResults = {
     min_score: number | null;
 }
 
+// Supervisión en tiempo real (`GET /api/test/reports/tests/:test_id/monitoring/attempts`).
+// El backend solo devuelve `student` (con `user`) en este endpoint; puede ser `null`.
+export type testMonitoringStudent = {
+    id: number | null;
+    user_id: number | null;
+    status: boolean;
+    user?: {
+        id: number;
+        name: string;
+        last_name: string;
+        email: string;
+    } | null;
+}
+
+export type testMonitoringAttempt = {
+    attempt_id: number;
+    attempt_code: string;
+    test_id: number;
+    course_student_id: number;
+    attempts: number;
+    date: string;
+    finished: boolean;
+    approve: boolean | null;
+    status: boolean;
+    score: number | null;
+    student: testMonitoringStudent | null;
+    total_questions: number;
+    answered_count: number;
+    pending_count: number;
+    progress_percent: number;
+    last_answer_at: string | null;
+    started_at: string | null;
+    updated_at: string | null;
+}
+
+export type testMonitoringAttempts = {
+    data: testMonitoringAttempt[];
+    totalItems: number;
+    currentPage: number;
+    pageSize: number;
+    totalPages: number;
+}
+
 export interface TestReportState {
     testList: testReportRow[];
     questions: testReportQuestions | null;
@@ -1173,6 +1216,13 @@ export interface TestReportState {
     totalPages: number;
     pageSize: number;
     totalItems: number;
+    // Estado independiente del monitoreo para que el polling no comparta
+    // `status` ni el `attempt` del reporte de resultados.
+    monitoring: testMonitoringAttempts | null;
+    monitoringAttempt: testReportAttemptAnswers | null;
+    monitoringStatus: 'idle' | 'loading' | 'succeeded' | 'failed';
+    monitoringAttemptStatus: 'idle' | 'loading' | 'succeeded' | 'failed';
+    monitoringError: string | null;
 }
 
 

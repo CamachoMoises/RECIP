@@ -10,10 +10,11 @@ import { Provider } from 'react-redux';
 import { ThemeProvider } from '@material-tailwind/react';
 import { Toaster } from 'react-hot-toast';
 import ThemeInitializer from './components/ThemeInitializer';
+import { materialTailwindTheme } from './lib/materialTheme';
 createRoot(document.getElementById('root')!).render(
 	<StrictMode>
 		<HelmetProvider>
-		<ThemeProvider>
+		<ThemeProvider value={materialTailwindTheme}>
 			<Provider store={store}>
 				<PersistGate loading={null} persistor={persistor}>
 					<ThemeInitializer />

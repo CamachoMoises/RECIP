@@ -137,6 +137,14 @@ src/
 - Frontend: Filters students by course_id in modal
 - Backend: Returns error "Student course does not match the group course" if mismatch
 
+## Live Exam Monitoring (admin only)
+
+- Entry point: "Monitoreo en vivo" button on `/dashboard/test` (`generalTest.tsx`), rendered only when `auth.user.is_superuser` is true (hidden while impersonating).
+- `pages/dashboard/test/components/TestMonitoringDialog.tsx`: pick a test → poll `GET /api/test/reports/tests/:test_id/monitoring/attempts` every 5 s (`active_only: true` by default) → click a row to poll `GET /api/test/reports/tests/:test_id/monitoring/attempts/:course_student_test_id` for that attempt's answers.
+- Read-only. While `finished === false`, per-question `result`/`points_scored` are preliminary (`prelim.` badge + amber notice); polling stops once the attempt finishes.
+- State lives in `testReportSlice` (`monitoring`, `monitoringAttempt`, `monitoringStatus`, `monitoringAttemptStatus`, `monitoringError`), separate from the results report. Thunks: `fetchMonitoringAttempts`, `fetchMonitoringAttempt`; actions: `clearTestMonitoring`, `clearMonitoringAttempt`.
+- `test/components/ReportQuestionCard.tsx` is the question card shared with `reports/TestReportDetailDialog.tsx`.
+
 ## Scripts
 
 - `npm run dev` — Vite dev server en `http://localhost:5200` (fijado en `vite.config.ts`; 5173 está en el rango de puertos excluidos de Windows 5090–5189)
@@ -149,4 +157,6 @@ src/
 - Update this file whenever project structure, routes, or key patterns change significantly.
 - When adding new dashboard pages: create route in `src/pages/dashboard.tsx`, add icon in `src/pages/dashboard/icons.tsx`, register manual route in NavBar if applicable.
 - All component files use the `placeholder`, `onPointerEnterCapture`, `onPointerLeaveCapture` props set to `undefined` (Material Tailwind v2 requirement).
+- `Switch` size/position is configured once in `src/lib/materialTheme.ts`, passed to `ThemeProvider` in `main.tsx` (44×24 track, 20 px knob at `left-0.5`). Do not add `left-6` circle overrides: they push the knob outside the track.
+- `src/components/ToggleSwitch.tsx` is a dependency-free switch (native checkbox + Tailwind, `role="switch"`) with the same geometry (44×24 track, knob at 2..42 px). It is used in `assessment/detailAssessment.tsx` and `test/components/BypassMaxTriesSwitch.tsx`, where the MT `Switch` kept rendering the knob outside the track.
 - Follow existing patterns for imports, styling (Tailwind + glass-panel classes), and state management.

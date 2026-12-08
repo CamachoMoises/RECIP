@@ -73,6 +73,8 @@ src/
 ## Key Patterns
 
 - **All MT components** (including `Button`) need `placeholder={undefined}` and `onPointerEnterCapture={undefined} onPointerLeaveCapture={undefined}` — with @types/react 18.3 these props are **required** by the MT Button type; `undefined` value causes no React DOM warnings
+- **Switch**: el tamaño/posición del `Switch` se define una sola vez en `src/lib/materialTheme.ts` (tema pasado a `ThemeProvider` en `main.tsx`): track 44×24 (`w-11 h-6`), círculo `w-5 h-5` en `left-0.5` y `peer-checked:translate-x-full` (20 px) → queda 2 px dentro del track. No hace falta repetir `containerProps`/`circleProps` y **nunca** se debe compensar la posición con `left-6` (dejaba el círculo fuera del contenedor)
+- **`ToggleSwitch`** (`src/components/ToggleSwitch.tsx`): interruptor propio (checkbox nativo estilizado con Tailwind, sin Material Tailwind) con la misma geometría que el `Switch` del tema (track `w-11 h-6` = 44×24, círculo 20×20 en `left-0.5` y `peer-checked:translate-x-5` = 2..42 px). Se usa en `assessment/detailAssessment.tsx` ("Aprobado / Por aprobar") y en `test/components/BypassMaxTriesSwitch.tsx`, donde el `Switch` de MT seguía pintando el círculo fuera del track. Props: `checked`/`defaultChecked`, `onChange(event)` (recibe el `ChangeEvent<HTMLInputElement>`, igual que antes), `disabled`, `id` (para `<label htmlFor>`) y `ariaLabel`; renderiza `role="switch"`
 - **API**: Use `axiosGetSlice`, `axiosPostSlice`, `axiosPutSlice` from `services/axios.ts`
 - **`PUT /api/users`**: usa `updateUser({ user, newPassword? })`. El thunk arma el payload con `buildUserUpdatePayload` (`src/utils/userPayload.ts`): no reenvía el hash de `password` que devuelve el GET ni los includes (`user_doc_type`, `student`, `instructor`), y solo manda `password` si `newPassword` trae una contraseña nueva. El backend ya usa `stripUnknown`, pero el front no depende de eso
 - **Auth**: Token auto-injected; 403 triggers logout via Redux dispatch
@@ -216,6 +218,19 @@ Single general page for the instructor. There is **no** per-course detail route 
 - El alumno debe **refrescar** `/dashboard/test` para ver el intento reabierto: `courseStudentList` solo se pide al montar o al cambiar de página.
 - `handleBeforeUnload` / `unload` / `popstate` viven en `ExamRunner` y finalizan el intento al abandonar la página: cerrar la pestaña después de reanudar vuelve a cerrar el intento y hay que reabrirlo otra vez.
 - Reabrir **no** sirve para matrículas sin intentos: si `course_student_test` está vacío o el examen está inactivo (`test.status = 0`), primero hay que activar el examen e iniciar el intento.
+
+## Monitoreo en vivo de exámenes (solo admin, `/dashboard/test`)
+
+- Entrada: bloque azul "Supervisión en tiempo real" + botón **Monitoreo en vivo** en `generalTest.tsx`, visible solo con `auth.user.is_superuser` (durante la suplantación desaparece). Abre `components/TestMonitoringDialog.tsx`.
+- Es **solo lectura** y usa los endpoints admin ya existentes (no hay cambios de backend):
+  - `GET /api/test/reports/tests` para el selector de exámenes (se apoya en el `testList` de `testReportSlice`; **solo exámenes activos** `test.status === true`, ordenados por `attempt_count` DESC y luego `code`; preselecciona el activo con más intentos). Si no hay exámenes activos el modal lo indica y remite a Configuración.
+  - `GET /api/test/reports/tests/:test_id/monitoring/attempts` con **polling cada 5 s** (`POLL_MS`). `active_only: true` por defecto ("Solo en curso"); al desactivarlo se muestran los últimos 100 (`pageSize: 100`, orden `updated_at DESC` del backend) y, si hay más, un aviso que remite a Reportes → Exámenes.
+  - `GET /api/test/reports/tests/:test_id/monitoring/attempts/:course_student_test_id` para el detalle del intento abierto, también cada 5 s; el polling **se detiene** cuando `finished === true`.
+- Thunks y estado en `testReportSlice`: `fetchMonitoringAttempts` / `fetchMonitoringAttempt` escriben en `monitoring` / `monitoringAttempt` con `monitoringStatus` / `monitoringAttemptStatus` / `monitoringError`, **separados** del `attempt`/`status` del reporte de resultados. `pending` no pisa el status cuando ya hay datos (evita que la tabla parpadee a "cargando" cada 5 s) y `rejected` conserva lo último bueno + el mensaje. `clearTestMonitoring` se dispara al abrir y al cerrar el diálogo; `clearMonitoringAttempt` al cambiar de examen o volver a la grilla.
+- Grilla: alumno (nombre + email), intento (`attempt_code` / `#attempts`), última respuesta (`last_answer_at`), progreso (`answered_count/total_questions` + barra con `progress_percent`), estado (En curso / Finalizado) y "Ver respuestas".
+- Detalle: cabecera con alumno, intento, hora de inicio, badge de estado y progreso derivado de las **preguntas del detalle** (el payload de detalle no trae `answered_count`/`progress_percent`); filtro "Solo respondidas"; `ReportQuestionCard` por pregunta (tipo, respuesta correcta, respuesta del alumno, `result`, `points_scored`).
+- **Mientras `finished === false`, `result`/`points_scored` son preliminares**: se marcan con `(prelim.)` y un banner ámbar lo explica; al finalizar el intento el polling se detiene y la nota pasa a definitiva. Las preguntas sin responder muestran `—` en la respuesta y en los puntos (no `0`).
+- `ReportQuestionCard` (`test/components/`) es la tarjeta compartida con el reporte de resultados (`reports/TestReportDetailDialog.tsx`); recibe `answered`/`preliminary` opcionales y conserva el número original de la pregunta aunque se filtre.
 
 ## Tomar un examen (`new_test/:id/:course_id/:test_id`)
 

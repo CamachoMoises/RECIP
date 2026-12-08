@@ -1086,6 +1086,29 @@ arranque usa `alter: false` y no las crea).
   `-2` o `-1` en `currentPage` → `400` (evitan un `LIMIT`/`OFFSET` negativo, que MySQL rechaza
   con error de sintaxis).
 
+#### GET /reports/tests/:test_id/monitoring/attempts
+- Auth: **admin** (`authenticateJWT` + `requireSuperuser`)
+- Params: `test_id`; Query: `student_id`, `finished`, `active_only` (opcionales),
+  `pageSize` (default 20, `-1` = todos), `currentPage` (default 1)
+- `active_only=true` es un atajo de `finished=false` (la vista "en curso")
+- `200` → `{ data, totalItems, currentPage, pageSize, totalPages }`, ordenado por
+  `updated_at DESC, id DESC`
+  - Cada `data[]`: `attempt_id, attempt_code, test_id, course_student_id, attempts, date,
+    finished, approve, status, score, student` (con `user`, o `null`),
+    `total_questions, answered_count, pending_count, progress_percent` (0–100),
+    `last_answer_at` (`MAX(answer.updated_at)`, o `null`), `started_at` (`createdAt`),
+    `updated_at`
+- `progress_percent` se calcula con las preguntas del intento (`course_student_test_question`),
+  no con el banco del examen
+
+#### GET /reports/tests/:test_id/monitoring/attempts/:course_student_test_id
+- Auth: **admin**
+- Params: `test_id`, `course_student_test_id`; Query: `status`, `question_type_id` (opcionales)
+- `200` → **mismo shape** que `/attempts/:course_student_test_id/answers` (respuesta
+  deserializada, `result`, `points_scored`, etc.)
+- Pensado para refresh continuo mientras el intento está abierto: con `finished=false` el
+  `result`/`points_scored` son **preliminares** (el backend los recalcula al cerrar)
+
 ---
 
 ## Attendance — `/api/attendance`

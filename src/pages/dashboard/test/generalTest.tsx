@@ -17,6 +17,7 @@ import {
 import LoadingPage from '../../../components/LoadingPage';
 import ErrorPage from '../../../components/ErrorPage';
 import {
+	Button,
 	Card,
 	CardBody,
 	Typography,
@@ -40,6 +41,8 @@ import TestListItem from './components/TestListItem';
 import TestListPagination from './components/TestListPagination';
 import ExamsModal from './components/ExamsModal';
 import ResultsPdfContainer from './components/ResultsPdfContainer';
+import TestMonitoringDialog from './components/TestMonitoringDialog';
+import { MonitorPlay } from 'lucide-react';
 
 const breadCrumbs: breadCrumbsItems[] = [
 	{
@@ -54,6 +57,7 @@ const GeneralTest = () => {
 	const componentRef = useRef<HTMLDivElement>(null);
 	const [isGeneratingTest, setIsGeneratingTest] = useState(false);
 	const [openExamsModal, setOpenExamsModal] = useState(false);
+	const [openMonitoring, setOpenMonitoring] = useState(false);
 	const [byPassMaxTries, setByPassMaxTries] = useState(false);
 	const [now, setNow] = useState<Date>(new Date());
 	const { course, auth, user, test } = useSelector(
@@ -342,6 +346,31 @@ const GeneralTest = () => {
 				/>
 			)}
 
+			{isSuperAdmin && (
+				<div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3">
+					<div className="flex flex-col gap-0.5">
+						<span className="text-sm font-medium text-blue-900">
+							Supervisión en tiempo real
+						</span>
+						<span className="text-xs text-blue-700">
+							Mira quién está rindiendo, su progreso y qué
+							respuestas lleva cada alumno.
+						</span>
+					</div>
+					<Button
+						size="sm"
+						color="blue"
+						className="flex items-center gap-2 normal-case shrink-0"
+						onClick={() => setOpenMonitoring(true)}
+						placeholder={undefined}
+						onPointerEnterCapture={undefined}
+						onPointerLeaveCapture={undefined}
+					>
+						<MonitorPlay size={16} /> Monitoreo en vivo
+					</Button>
+				</div>
+			)}
+
 			<div className="flex flex-col pt-4">
 				<Card
 					className="w-full"
@@ -421,6 +450,13 @@ const GeneralTest = () => {
 				onPrintResults={seeReults}
 				onReactivate={handleReactivateTest}
 			/>
+
+			{isSuperAdmin && (
+				<TestMonitoringDialog
+					open={openMonitoring}
+					onClose={() => setOpenMonitoring(false)}
+				/>
+			)}
 
 			<ResultsPdfContainer
 				componentRef={componentRef}

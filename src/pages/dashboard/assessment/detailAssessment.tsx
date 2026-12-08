@@ -7,6 +7,7 @@ import {
 import LoadingPage from '../../../components/LoadingPage';
 import ErrorPage from '../../../components/ErrorPage';
 import PageTitle from '../../../components/PageTitle';
+import ToggleSwitch from '../../../components/ToggleSwitch';
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import {
@@ -17,7 +18,6 @@ import {
 	CardHeader,
 	Step,
 	Stepper,
-	Switch,
 	Typography,
 } from '@material-tailwind/react';
 import { Calendar, CalendarCheck } from 'lucide-react';
@@ -645,22 +645,10 @@ const DetailAssessment = () => {
 								>
 									{isApproved ? 'Aprobado' : 'Por aprobar'}
 								</Typography>
-								<Switch
-									onPointerEnterCapture={undefined}
-									onPointerLeaveCapture={undefined}
-									crossOrigin={undefined}
-									ripple={false}
-									defaultChecked={isApproved}
-									onChange={(event) => {
-										handleChangeStatus(event);
-									}}
-									className="h-full w-full checked:bg-[#134475]"
-									containerProps={{
-										className: 'w-11 h-6',
-									}}
-									circleProps={{
-										className: 'before:hidden left-0.5 border-none',
-									}}
+								<ToggleSwitch
+									ariaLabel="Aprobado"
+									checked={isApproved}
+									onChange={handleChangeStatus}
 								/>
 							</div>
 						</div>

@@ -11,7 +11,6 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useReactToPrint } from 'react-to-print';
 import {
 	AlertCircle,
-	CheckCircle,
 	ChevronLeft,
 	Loader,
 	Printer,
@@ -32,11 +31,8 @@ import {
 	testReportRow,
 } from '../../../types/utilities';
 import TestListPagination from '../test/components/TestListPagination';
-import {
-	resultColor,
-	typeBadgeColor,
-	typeLabel,
-} from '../test/components/questionTypeMeta';
+import { typeLabel } from '../test/components/questionTypeMeta';
+import ReportQuestionCard from '../test/components/ReportQuestionCard';
 import TestReportResultsPdf from './TestReportResultsPdf';
 
 type Tab = 'questions' | 'correct' | 'results';
@@ -46,220 +42,6 @@ const TABS: { key: Tab; label: string }[] = [
 	{ key: 'correct', label: 'Respuestas correctas' },
 	{ key: 'results', label: 'Resultados' },
 ];
-
-const QuestionCard = ({
-	question,
-	index,
-	points,
-	pointsScored,
-	result,
-	studentResponse,
-}: {
-	question: testReportQuestion;
-	index: number;
-	points?: number | null;
-	pointsScored?: number | null;
-	result?: string;
-	studentResponse?: string;
-}) => {
-	const badge = typeBadgeColor(question.question_type_id);
-	const verdict = resultColor(result);
-
-	return (
-		<div
-			style={{
-				background: 'var(--color-background-primary)',
-				border: '0.5px solid var(--color-border-tertiary)',
-				borderRadius: 'var(--border-radius-lg)',
-				overflow: 'hidden',
-			}}
-		>
-			<div
-				style={{
-					display: 'flex',
-					alignItems: 'center',
-					justifyContent: 'space-between',
-					gap: 8,
-					padding: '10px 14px',
-					borderBottom: '0.5px solid var(--color-border-tertiary)',
-					background: 'var(--color-background-secondary)',
-				}}
-			>
-				<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-					<span
-						style={{
-							fontSize: 12,
-							fontWeight: 500,
-							color: 'var(--color-text-secondary)',
-						}}
-					>
-						#{index + 1}
-					</span>
-					<span
-						style={{
-							fontSize: 11,
-							padding: '2px 8px',
-							borderRadius: 999,
-							background: badge.bg,
-							color: badge.text,
-						}}
-					>
-						{typeLabel(question.question_type_id)}
-					</span>
-					{!question.status && (
-						<span
-							style={{
-								fontSize: 11,
-								padding: '2px 8px',
-								borderRadius: 999,
-								background: 'var(--color-background-secondary)',
-								color: 'var(--color-text-secondary)',
-							}}
-						>
-							Inactiva
-						</span>
-					)}
-				</div>
-				<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-					{result && (
-						<span
-							style={{
-								fontSize: 11,
-								fontWeight: 600,
-								padding: '2px 8px',
-								borderRadius: 999,
-								background: verdict.bg,
-								color: verdict.text,
-							}}
-						>
-							{result}
-						</span>
-					)}
-					<span
-						style={{
-							fontSize: 12,
-							fontWeight: 500,
-							color: 'var(--color-text-primary)',
-						}}
-					>
-						{pointsScored ?? 0} / {points ?? '—'} pts
-					</span>
-				</div>
-			</div>
-
-			<div
-				style={{
-					padding: 14,
-					display: 'flex',
-					flexDirection: 'column',
-					gap: 12,
-				}}
-			>
-				<p
-					style={{
-						fontSize: 13,
-						color: 'var(--color-text-primary)',
-						margin: 0,
-					}}
-				>
-					{question.header}
-				</p>
-
-				<div
-					style={{
-						display: 'grid',
-						gridTemplateColumns:
-							studentResponse !== undefined ? '1fr 1fr' : '1fr',
-						gap: 10,
-					}}
-				>
-					<div
-						style={{
-							borderRadius: 'var(--border-radius-md)',
-							padding: '10px 12px',
-							background: '#EAF3DE',
-							border: '0.5px solid #C0DD97',
-						}}
-					>
-						<p
-							style={{
-								fontSize: 11,
-								fontWeight: 500,
-								color: '#3B6D11',
-								margin: '0 0 6px',
-								display: 'flex',
-								alignItems: 'center',
-								gap: 4,
-							}}
-						>
-							<CheckCircle size={12} /> Correcta
-						</p>
-						{question.correct_answers?.length ? (
-							question.correct_answers.map((ca, i) => (
-								<p
-									key={ca.id}
-									style={{
-										fontSize: 12,
-										color: '#27500A',
-										margin: 0,
-									}}
-								>
-									{question.correct_answers.length > 1
-										? `(${i + 1}): `
-										: ''}
-									{ca.value}
-								</p>
-							))
-						) : (
-							<p
-								style={{
-									fontSize: 12,
-									color: '#27500A',
-									margin: 0,
-								}}
-							>
-								—
-							</p>
-						)}
-					</div>
-
-					{studentResponse !== undefined && (
-						<div
-							style={{
-								borderRadius: 'var(--border-radius-md)',
-								padding: '10px 12px',
-								background: verdict.bg,
-								border: `0.5px solid ${verdict.border}`,
-							}}
-						>
-							<p
-								style={{
-									fontSize: 11,
-									fontWeight: 500,
-									color: verdict.text,
-									margin: '0 0 6px',
-								}}
-							>
-								Respuesta del alumno
-							</p>
-							<p
-								style={{
-									fontSize: 12,
-									color: 'var(--color-text-primary)',
-									margin: 0,
-									whiteSpace: 'pre-wrap',
-									wordBreak: 'break-word',
-								}}
-							>
-								{studentResponse || '—'}
-							</p>
-						</div>
-					)}
-				</div>
-			</div>
-		</div>
-	);
-};
 
 const ResultRow = ({
 	row,
@@ -466,7 +248,7 @@ const TestReportDetailDialog = ({
 
 						<div className="flex flex-col gap-2">
 							{attempt.questions?.map((q: testReportAnsweredQuestion, i) => (
-								<QuestionCard
+								<ReportQuestionCard
 									key={q.id}
 									question={q}
 									index={i}
@@ -536,7 +318,7 @@ const TestReportDetailDialog = ({
 								)}
 								{questions?.questions?.length ? (
 									questions.questions.map((q: testReportQuestion, i) => (
-										<QuestionCard
+										<ReportQuestionCard
 											key={q.id}
 											question={q}
 											index={i}
