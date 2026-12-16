@@ -480,13 +480,27 @@ export const deleteQuestionTest = createAsyncThunk<questionDeleteResult, number>
     }
 );
 
-// Acción para eliminar TODAS las preguntas de un test (y sus respuestas).
-// Borrado masivo e irreversible.
-export const deleteQuestionsByTest = createAsyncThunk<testQuestionsDeleteResult, number>(
+// Acción para eliminar las preguntas de un test (y sus respuestas).
+// Sin filtros borra todo el examen; con `question_type_id` y
+// `test_question_type_id` acota el borrado a la categoría que se está viendo.
+export const deleteQuestionsByTest = createAsyncThunk<
+    testQuestionsDeleteResult,
+    { test_id: number; question_type_id?: number; test_question_type_id?: number }
+>(
     'questionTypes/deleteQuestionsByTest',
-    async (test_id, { rejectWithValue }) => {
+    async ({ test_id, question_type_id, test_question_type_id }, { rejectWithValue }) => {
         try {
-            const response = await axiosDeleteSlice(`api/test/questions/by-test/${test_id}`);
+            const params = new URLSearchParams();
+            if (question_type_id != null && question_type_id > 0) {
+                params.set('question_type_id', String(question_type_id));
+            }
+            if (test_question_type_id != null && test_question_type_id > 0) {
+                params.set('test_question_type_id', String(test_question_type_id));
+            }
+            const query = params.toString();
+            const response = await axiosDeleteSlice(
+                `api/test/questions/by-test/${test_id}${query ? `?${query}` : ''}`,
+            );
             return { test_id, ...response };
         } catch (error: any) {
             return rejectWithValue(backendErrorMessage(error, 'Error al eliminar las preguntas'));
@@ -718,7 +732,8 @@ const testSlice = createSlice({
                 state.questionList = [];
             })
             .addCase(deleteQuestionsByTest.rejected, (state, action) => {
-                state.status = 'failed';
+                // Un 409 (preguntas usadas en intentos) debe llegar como toast,
+                // no convertir la pantalla en ErrorPage.
                 state.error = action.payload as string;
             })
 

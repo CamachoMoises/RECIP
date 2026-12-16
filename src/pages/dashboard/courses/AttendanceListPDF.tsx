@@ -354,9 +354,7 @@ const AttendanceListPDF = ({
 								<Text style={styles.infoHeaderCell}>
 									Nombre del Curso
 								</Text>
-								<Text style={styles.infoHeaderCell}>
-									Número del Módulo
-								</Text>
+								<Text style={styles.infoHeaderCell}>Código</Text>
 								<Text style={styles.infoHeaderCell}>
 									Horas Académicas
 								</Text>
@@ -382,9 +380,9 @@ const AttendanceListPDF = ({
 								<Text style={styles.infoValueCell}>
 									{formatDate(dayDate)}
 								</Text>
-							<Text style={styles.infoValueCell}>
-								{formatDate(completionDate)}
-							</Text>
+								<Text style={styles.infoValueCell}>
+									{formatDate(completionDate)}
+								</Text>
 							</View>
 						</View>
 

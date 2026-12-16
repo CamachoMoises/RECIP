@@ -51,6 +51,10 @@ const QuestionTestList = () => {
 		test_question_type_id: string;
 	}>();
 	const dispatch = useDispatch<AppDispatch>();
+	const questionTypeId = question_type_id ? parseInt(question_type_id) : -1;
+	const testQuestionTypeId = test_question_type_id
+		? parseInt(test_question_type_id)
+		: -1;
 	const [open, setOpen] = useState(false);
 	const [questionToDelete, setQuestionToDelete] = useState<question | null>(null);
 	const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
@@ -115,9 +119,17 @@ const QuestionTestList = () => {
 
 	const handleDeleteAllQuestions = async () => {
 		const id = test_id ? parseInt(test_id) : -1;
-		if (id < 0) return;
+		// Sin estos ids el backend borraría todo el examen: nunca despachar
+		// el borrado masivo desde una pantalla filtrada por categoría.
+		if (id < 0 || questionTypeId <= 0 || testQuestionTypeId <= 0) return;
 		try {
-			const result = await dispatch(deleteQuestionsByTest(id)).unwrap();
+			const result = await dispatch(
+				deleteQuestionsByTest({
+					test_id: id,
+					question_type_id: questionTypeId,
+					test_question_type_id: testQuestionTypeId,
+				}),
+			).unwrap();
 			toast.success(
 				`${result.deleted_count} pregunta(s) y ${result.deleted_answers_count} respuesta(s) eliminada(s).`,
 			);
@@ -208,10 +220,14 @@ const QuestionTestList = () => {
 						)}
 						<Button onPointerEnterCapture={undefined} onPointerLeaveCapture={undefined}
 							size="sm"
-							title="Eliminar todas las preguntas del examen"
+							title={`Eliminar todas las preguntas de ${questionType.name} del examen`}
 							variant="filled"
 							color="red"
-							disabled={test.questionList.length === 0}
+							disabled={
+								test.questionList.length === 0 ||
+								questionTypeId <= 0 ||
+								testQuestionTypeId <= 0
+							}
 							placeholder={undefined}
 							onClick={() => {
 								setConfirmDeleteAll(true);
@@ -378,13 +394,16 @@ const QuestionTestList = () => {
 					onPointerEnterCapture={undefined}
 					onPointerLeaveCapture={undefined}
 				>
-					Se eliminarán <strong>todas</strong> las preguntas del examen{' '}
+					Se eliminarán <strong>todas</strong> las preguntas de{' '}
+					<strong>{questionType.name}</strong> del examen{' '}
 					<strong>{test.testSelected?.code}</strong> y sus respuestas
-					asociadas. Esta acción no se puede deshacer.
+					asociadas. Las demás categorías del examen no se verán
+					afectadas. Esta acción no se puede deshacer.
 					{isSharedTest && (
 						<span className="mt-2 block font-medium text-red-700">
 							Este examen está compartido con {sharedCourses.length}{' '}
-							cursos: las preguntas desaparecerán de todos.
+							cursos: las preguntas de esta categoría desaparecerán de
+							todos.
 						</span>
 					)}
 				</DialogBody>
