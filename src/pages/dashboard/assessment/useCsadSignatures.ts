@@ -9,6 +9,13 @@ export const useCsadSignatures = (isLastStep: boolean) => {
 		(state: RootState) =>
 			state.assessment.courseStudentAssessmentDaySelected?.id,
 	);
+	// El backend devuelve la URL real al guardar. Tiene prioridad sobre la URL
+	// construida en cliente porque la carpeta de Cloudinary es configurable.
+	const savedUrls = useSelector((state: RootState) =>
+		CSAD_id
+			? state.assessment.signatureUrlsByCsad?.[CSAD_id]
+			: undefined,
+	);
 	const [signatureUrls, setSignatureUrls] = useState<SignatureUrls>({});
 	const [missingSignature, setMissingSignature] = useState<
 		Partial<Record<keyof SignatureUrls, boolean>>
@@ -20,14 +27,22 @@ export const useCsadSignatures = (isLastStep: boolean) => {
 
 			setMissingSignature({});
 			setSignatureUrls({
-				student: signatureUrl(1, CSAD_id),
-				instructor: signatureUrl(2, CSAD_id),
-				fcaa: isLastStep ? signatureUrl(3, CSAD_id) : undefined,
+				student: savedUrls?.student ?? signatureUrl(1, CSAD_id),
+				instructor: savedUrls?.instructor ?? signatureUrl(2, CSAD_id),
+				fcaa: isLastStep
+					? savedUrls?.fcaa ?? signatureUrl(3, CSAD_id)
+					: undefined,
 			});
 		};
 
 		fetchSignatures();
-	}, [CSAD_id, isLastStep]);
+	}, [
+		CSAD_id,
+		isLastStep,
+		savedUrls?.student,
+		savedUrls?.instructor,
+		savedUrls?.fcaa,
+	]);
 
 	return {
 		signatureUrls,

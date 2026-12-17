@@ -14,7 +14,6 @@ import { useEffect, useRef, useState } from 'react';
 import SignatureCanvas from 'react-signature-canvas';
 import toast from 'react-hot-toast';
 import { CsadInputs } from '../../../types/utilities';
-import { signatureUrl } from '../../../lib/utils';
 import useCsadSignatures from './useCsadSignatures';
 import CsadFlightConditions from './CsadFlightConditions';
 import CsadOperationsSection from './CsadOperationsSection';
@@ -44,12 +43,8 @@ const CSAD_form = ({
 			};
 		},
 	);
-	const {
-		signatureUrls,
-		setSignatureUrls,
-		missingSignature,
-		setMissingSignature,
-	} = useCsadSignatures(isLastStep);
+	const { signatureUrls, missingSignature, setMissingSignature } =
+		useCsadSignatures(isLastStep);
 
 	const [isFormDisabled, setIsFormDisabled] = useState(false);
 	const isSuperuser = !!userLogged?.is_superuser;
@@ -272,48 +267,43 @@ const CSAD_form = ({
 			updateCourseStudentAssessmentDay(req),
 		);
 
-		if (
-			updateCourseStudentAssessmentDay.fulfilled.match(updateResult)
-		) {
-			const updatedCSAD = updateResult.payload;
-
-			// Guardar firmas si existen
-			if (signature1Data || signature2Data || signature3Data) {
-				const saveResult = await dispatch(
-					saveSignatures({
-						CSAD_id: updatedCSAD.id ? updatedCSAD.id : -1,
-						signature1: signature1Data,
-						signature2: signature2Data,
-						signature3: signature3Data,
-					}),
-				);
-
-				if (saveSignatures.fulfilled.match(saveResult)) {
-					navigate('/dashboard');
-					const CSAD_id = updatedCSAD.id ? updatedCSAD.id : -1;
-					setSignatureUrls({
-						student: signature1Data
-							? signatureUrl(1, CSAD_id)
-							: signatureUrls.student,
-						instructor: signature2Data
-							? signatureUrl(2, CSAD_id)
-							: signatureUrls.instructor,
-						fcaa: signature3Data
-							? signatureUrl(3, CSAD_id)
-							: signatureUrls.fcaa,
-					});
-					setMissingSignature({
-						student: signature1Data
-							? false
-							: missingSignature.student,
-						instructor: signature2Data
-							? false
-							: missingSignature.instructor,
-						fcaa: signature3Data ? false : missingSignature.fcaa,
-					});
-				}
-			}
+		if (!updateCourseStudentAssessmentDay.fulfilled.match(updateResult)) {
+			toast.error('Error al guardar los datos del formulario');
+			return;
 		}
+
+		const updatedCSAD = updateResult.payload;
+		if (!updatedCSAD.id) {
+			toast.error('No se pudo identificar el día de evaluación');
+			return;
+		}
+
+		// Guardar firmas si existen. El thunk devuelve las URLs reales del
+		// backend y las guarda en Redux (useCsadSignatures las consume).
+		if (signature1Data || signature2Data || signature3Data) {
+			const saveResult = await dispatch(
+				saveSignatures({
+					CSAD_id: updatedCSAD.id,
+					signature1: signature1Data,
+					signature2: signature2Data,
+					signature3: signature3Data,
+				}),
+			);
+
+			if (saveSignatures.rejected.match(saveResult)) {
+				toast.error(
+					saveResult.payload
+						? `Error al guardar las firmas: ${saveResult.payload}`
+						: 'Error al guardar las firmas',
+				);
+				return;
+			}
+			toast.success('Datos y firmas guardados');
+		} else {
+			toast.success('Datos del formulario guardados');
+		}
+
+		navigate('/dashboard');
 	};
 
 	const courseScoreAverage =

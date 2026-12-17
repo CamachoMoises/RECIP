@@ -1,5 +1,5 @@
 import { axiosDeleteSlice, axiosGetSlice, axiosPostSlice, axiosPutSlice } from "../services/axios";
-import { assessmentState, courseStudentAssessment, courseStudentAssessmentDay, courseStudentAssessmentLessonDay, courseStudentAssessmentLessonDayDeleteParams, courseStudentAssessmentLessonDayDeleteResult, subject } from '../types/utilities';
+import { SignatureUrls, assessmentState, courseStudentAssessment, courseStudentAssessmentDay, courseStudentAssessmentLessonDay, courseStudentAssessmentLessonDayDeleteParams, courseStudentAssessmentLessonDayDeleteResult, saveSignaturesResponse, subject } from '../types/utilities';
 import { PayloadAction, createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { sortAssessmentSubjects, sortSubjectLessons } from "../utils/subjectOrder";
 
@@ -33,6 +33,7 @@ const initialState: assessmentState = {
     totalPages: 1,
     totalItems: 0,
     signatureStatus: 'idle',
+    signatureUrlsByCsad: {},
 }
 
 export const fetchAssessmentData = createAsyncThunk<{ CSA: courseStudentAssessment, CASD: subject[] }, number>(
@@ -155,14 +156,21 @@ export const fetchSubjectAssessment = createAsyncThunk<subject[], { day: number,
     }
 );
 
-export const saveSignatures = createAsyncThunk<void, { CSAD_id: number; signature1?: string; signature2?: string; signature3?: string; }>
+export const saveSignatures = createAsyncThunk<saveSignaturesResponse, { CSAD_id: number; signature1?: string; signature2?: string; signature3?: string; }>
     (
         'assessment/saveSignatures',
         async (signatureData, { rejectWithValue }) => {
             try {
-                await axiosPostSlice('api/assessment/saveSignatures', signatureData);
+                // Se conserva la respuesta: trae las URLs reales de Cloudinary
+                // (la carpeta es configurable en el backend, no `firmas/firmas`).
+                return await axiosPostSlice<saveSignaturesResponse>(
+                    'api/assessment/saveSignatures',
+                    signatureData,
+                );
             } catch (error: any) {
-                return rejectWithValue(error.message);
+                return rejectWithValue(
+                    backendErrorMessage(error, 'Error al guardar las firmas.'),
+                );
             }
         }
     );
@@ -299,13 +307,28 @@ export const assessmentSlice = createSlice({
                 state.error = action.payload as string;
             })
             .addCase(saveSignatures.pending, (state) => {
-                state.status = 'loading';
+                // No tocar `status`: un 'loading' global desmontaría el
+                // formulario (LoadingPage) mientras se suben las firmas.
+                state.signatureStatus = 'saving';
             })
-            .addCase(saveSignatures.fulfilled, (state) => {
-                state.status = 'succeeded';
+            .addCase(saveSignatures.fulfilled, (state, action) => {
+                state.signatureStatus = 'saved';
+                state.error = null;
+                const csadId = action.meta.arg.CSAD_id;
+                const data = action.payload?.data;
+                if (csadId && data) {
+                    const current = state.signatureUrlsByCsad[csadId] ?? {};
+                    const urls: SignatureUrls = { ...current };
+                    if (data.studentSignatureUrl) urls.student = data.studentSignatureUrl;
+                    if (data.instructorSignatureUrl) urls.instructor = data.instructorSignatureUrl;
+                    if (data.fcaaSignatureUrl) urls.fcaa = data.fcaaSignatureUrl;
+                    state.signatureUrlsByCsad[csadId] = urls;
+                }
             })
             .addCase(saveSignatures.rejected, (state, action) => {
-                state.status = 'failed';
+                // Solo toast: un 'failed' global montaría ErrorPage y dejaría
+                // sin feedback al usuario.
+                state.signatureStatus = 'failed';
                 state.error = action.payload as string;
             });
     },

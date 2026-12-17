@@ -2,14 +2,15 @@ import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, RootState } from '../../../store';
 import {
 	breadCrumbsItems,
+	courseStudent,
 	courseStudentAssessmentDay,
 } from '../../../types/utilities';
 import LoadingPage from '../../../components/LoadingPage';
 import ErrorPage from '../../../components/ErrorPage';
 import PageTitle from '../../../components/PageTitle';
 import ToggleSwitch from '../../../components/ToggleSwitch';
-import { useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
 import {
 	Button,
 	Card,
@@ -28,7 +29,7 @@ import {
 } from '../../../features/assessmentSlice';
 import moment from 'moment';
 import CSAD_form from './CSAD_form';
-import { axiosPostDefault } from '../../../services/axios';
+import { axiosGetSlice, axiosPostDefault } from '../../../services/axios';
 import toast from 'react-hot-toast';
 import { pdf } from '@react-pdf/renderer';
 import {
@@ -48,6 +49,7 @@ import {
 	ordinalNoun,
 	programOrdinals,
 } from '../../../utils/programSize';
+import { signaturePublicId } from '../../../lib/utils';
 
 /**
  * La jerarquía de la matrícula se toma de `course_student.type_trip`
@@ -113,10 +115,10 @@ const buildSignatures = async (
 		const isLastDay =
 			Number(sorted[sorted.length - 1].day) === dayNum;
 		const [student, instructor, fcaa] = await Promise.all([
-			getCloudinaryPngBase64(`firmas/firmas/signature_1_${id}`),
-			getCloudinaryPngBase64(`firmas/firmas/signature_2_${id}`),
+			getCloudinaryPngBase64(signaturePublicId(1, id)),
+			getCloudinaryPngBase64(signaturePublicId(2, id)),
 			isLastDay
-				? getCloudinaryPngBase64(`firmas/firmas/signature_3_${id}`)
+				? getCloudinaryPngBase64(signaturePublicId(3, id))
 				: Promise.resolve(''),
 		]);
 		result[dayNum] = {
@@ -141,6 +143,12 @@ const breadCrumbs: breadCrumbsItems[] = [
 const DetailAssessment = () => {
 	const navigate = useNavigate();
 	const dispatch = useDispatch<AppDispatch>();
+	const { id: courseStudentIdParam, course_id: courseIdParam } =
+		useParams();
+	const routeCourseStudentId = Number(courseStudentIdParam);
+	const routeCourseId = Number(courseIdParam);
+	const [hydrating, setHydrating] = useState(false);
+	const hydratedForRef = useRef<number | null>(null);
 	const [missingDay, setMissingDay] = useState(false);
 	const [mailsended, setMailsended] = useState(false);
 	const [sendModalOpen, setSendModalOpen] = useState(false);
@@ -176,23 +184,30 @@ const DetailAssessment = () => {
 		},
 	);
 
-	const CSA_id = assessment.courseStudentAssessmentSelected?.id
-		? assessment.courseStudentAssessmentSelected.id
+	const selectedAssessment = assessment.courseStudentAssessmentSelected;
+	const routeCsValid =
+		Number.isInteger(routeCourseStudentId) && routeCourseStudentId > 0;
+	// Redux no persiste `assessment`: al entrar por URL (o recargar) la
+	// evaluación seleccionada puede faltar o ser de otra matrícula. No hay que
+	// disparar el día con -1 en ese caso.
+	const selectionMatchesRoute =
+		routeCsValid &&
+		!!selectedAssessment &&
+		Number(selectedAssessment.course_student_id) === routeCourseStudentId;
+	const CSA_id =
+		selectionMatchesRoute && selectedAssessment?.id
+			? selectedAssessment.id
+			: -1;
+	const course_id = selectionMatchesRoute
+		? routeCourseId > 0
+			? routeCourseId
+			: (selectedAssessment?.course_id ?? -1)
 		: -1;
-	const course_id = assessment.courseStudentAssessmentSelected
-		?.course_id
-		? assessment.courseStudentAssessmentSelected.course_id
+	const student_id = selectionMatchesRoute
+		? (selectedAssessment?.student_id ?? -1)
 		: -1;
-	const student_id = assessment.courseStudentAssessmentSelected
-		?.student_id
-		? assessment.courseStudentAssessmentSelected.student_id
-		: -1;
-	const course_student_id = assessment.courseStudentAssessmentSelected
-		?.course_student_id
-		? assessment.courseStudentAssessmentSelected.course_student_id
-		: -1;
-	const programCourse =
-		assessment.courseStudentAssessmentSelected?.course;
+	const course_student_id = selectionMatchesRoute ? routeCourseStudentId : -1;
+	const programCourse = selectedAssessment?.course;
 	const days = programOrdinals(programCourse);
 	const ordinal = ordinalNoun(programCourse);
 	useEffect(() => {
@@ -216,19 +231,69 @@ const DetailAssessment = () => {
 					dayItemId,
 				).format('DD-MM-YYYY');
 	};
+	// Al venir desde el listado Redux ya trae la evaluación; al abrir la URL
+	// directamente la buscamos por course_student_id (el listado de matrículas
+	// trae `course_student_assessment`) y luego cargamos el assessment completo.
 	useEffect(() => {
-		if (assessment.courseStudentAssessmentSelected === null) {
-			navigate('/dashboard');
+		if (selectionMatchesRoute) return;
+		if (!routeCsValid) {
+			navigate('/dashboard', { replace: true });
+			return;
 		}
-	}, [assessment.courseStudentAssessmentSelected, navigate]);
+		// Si el assessment devuelto no coincide con la matrícula de la URL,
+		// no repetir la hidratación en bucle.
+		if (hydratedForRef.current === routeCourseStudentId) return;
+		hydratedForRef.current = routeCourseStudentId;
+		let cancelled = false;
+		setHydrating(true);
+		(async () => {
+			try {
+				const response = await axiosGetSlice(
+					'api/courses/coursesStudents',
+					{
+						currentPage: 1,
+						pageSize: 500,
+						...(routeCourseId > 0
+							? { course_id: routeCourseId }
+							: {}),
+					},
+				);
+				const list: courseStudent[] = response?.data ?? [];
+				const courseStudentFound = list.find(
+					(item) => Number(item.id) === routeCourseStudentId,
+				);
+				const csaId = courseStudentFound?.course_student_assessment?.id;
+				if (!csaId) {
+					if (!cancelled) navigate('/dashboard', { replace: true });
+					return;
+				}
+				await dispatch(fetchAssessmentData(Number(csaId)));
+			} catch {
+				if (!cancelled) navigate('/dashboard', { replace: true });
+			} finally {
+				if (!cancelled) setHydrating(false);
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [
+		routeCourseStudentId,
+		routeCourseId,
+		routeCsValid,
+		selectionMatchesRoute,
+		dispatch,
+		navigate,
+	]);
 	useEffect(() => {
+		if (CSA_id === -1) return;
 		const CSAD = dispatch(
 			fetchCourseStudentAssessmentDay({
 				CSA_id,
 				day: activeStep + 1,
 				course_id,
 				student_id,
-				course_student_id: course_student_id,
+				course_student_id,
 			}),
 		).unwrap();
 		CSAD.then((CSAD_Data) => {
@@ -244,6 +309,8 @@ const DetailAssessment = () => {
 						: -1,
 				}),
 			);
+		}).catch(() => {
+			// El error ya quedó en `assessment.error`; no dejar un reject sin manejar.
 		});
 	}, [
 		activeStep,
@@ -405,7 +472,7 @@ const DetailAssessment = () => {
 			setMailsended(false);
 		}
 	};
-	if (assessment.status === 'loading') {
+	if (hydrating || assessment.status === 'loading') {
 		return (
 			<>
 				<LoadingPage />

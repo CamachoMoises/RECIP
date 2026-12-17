@@ -745,6 +745,16 @@ export interface SignatureUrls {
     instructor?: string;
     fcaa?: string;
 }
+/** Respuesta de POST /api/assessment/saveSignatures. */
+export interface saveSignaturesResponse {
+    success: boolean;
+    message?: string;
+    data?: {
+        studentSignatureUrl?: string;
+        instructorSignatureUrl?: string;
+        fcaaSignatureUrl?: string;
+    };
+}
 export interface CourseGroupState {
     courseGroupList: courseGroup[];
     courseGroupSelected: courseGroup | null;
@@ -859,6 +869,8 @@ export interface assessmentState {
     pageSize: number;
     totalItems: number;
     signatureStatus?: 'idle' | 'saving' | 'saved' | 'failed';
+    /** URLs reales devueltas por el backend, indexadas por CSAD id. */
+    signatureUrlsByCsad: Record<number, SignatureUrls>;
 
 }
 
