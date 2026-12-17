@@ -83,6 +83,7 @@ src/
 - **Theme**: `useTheme()` hook returns `{ theme, toggle }` with CSS variables
 - **SEO**: `<SEO title="..." description="..." url="..." />` component in `src/components/SEO.tsx` — use on every public page for meta tags, Open Graph, Twitter Cards, JSON-LD structured data, and canonical URLs
 - **HelmetProvider**: Wraps the app in `src/main.tsx` (required for `<SEO>` to work)
+- **Título de la pestaña**: `<SEO>` setea el `<title>` solo en páginas públicas. En el dashboard, `<PageTitle title="..." />` renderiza `<DocumentTitle>` (`src/components/DocumentTitle.tsx`) y actualiza el título del documento en cada navegación SPA; la pantalla de inicio (`icons.tsx`) usa `<DocumentTitle title="Inicio" />` directamente. Ambos comparten `buildPageTitle()` de `src/lib/pageTitle.ts`, igual que `<SEO>`; sin esto, el título quedaba en "Iniciar Sesión | R.E.C.I.P." hasta recargar.
 - **Sitemap**: `public/sitemap.xml` (update when adding public routes)
 - **robots.txt**: `public/robots.txt`
 

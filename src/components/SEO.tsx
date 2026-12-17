@@ -1,4 +1,5 @@
 import { Helmet } from 'react-helmet-async';
+import { SITE_NAME, buildPageTitle } from '../lib/pageTitle';
 
 type SEOProps = {
 	title: string;
@@ -12,7 +13,6 @@ type SEOProps = {
 	noindex?: boolean;
 };
 
-const SITE_NAME = 'R.E.C.I.P. - Registro de Evaluación, Capacitación e Instrucción del Piloto';
 const DEFAULT_DESCRIPTION =
 	'Sistema de gestión de evaluación, capacitación e instrucción para pilotos de aviación. Gestión de cursos, exámenes y evaluaciones FSTD/ATD.';
 const DEFAULT_URL = 'https://www.cea360recip.com';
@@ -29,7 +29,7 @@ export default function SEO({
 	author,
 	noindex = false,
 }: SEOProps) {
-	const fullTitle = `${title} | ${SITE_NAME}`;
+	const fullTitle = buildPageTitle(title);
 	const pageUrl = url ? `${DEFAULT_URL}${url}` : DEFAULT_URL;
 	const canonicalUrl = canonical || pageUrl;
 

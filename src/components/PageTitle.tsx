@@ -10,6 +10,7 @@ import {
 } from '@material-tailwind/react';
 import { ChevronLeft, Home } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import DocumentTitle from './DocumentTitle';
 
 type breadCrumbsItems = {
 	name: string;
@@ -41,6 +42,7 @@ export default function PageTitle({
 
 	return (
 		<>
+			<DocumentTitle title={title} />
 			<div className="flex flex-col py-3 gap-3">
 				<div className="flex-auto px-1">
 					<Card
